@@ -6,7 +6,11 @@ import { CapabilitiesView } from '../configuration/CapabilitiesView'
 import { RetentionView } from '../configuration/RetentionView'
 
 export function ConfigurationView(): JSX.Element {
-  const [tab, setTab] = useState<'accounts' | 'connections' | 'mcp' | 'capabilities' | 'retention'>('accounts')
+  type ConfigTab = 'accounts' | 'connections' | 'mcp' | 'capabilities' | 'retention'
+  const requested = new URLSearchParams(window.location.search).get('tab')
+  const [tab, setTab] = useState<ConfigTab>(
+    (['accounts', 'connections', 'mcp', 'capabilities', 'retention'] as const)
+      .find((id) => id === requested) ?? 'accounts')
   return <section className="settings-shell">
     <header className="settings-header"><p className="eyebrow">Workspace administration</p><h1>Configuration</h1>
       <p className="lede">Manage AI identities, external services, MCP servers, and the skills, sub-agents and plugins that make up the FLOW harness.</p></header>

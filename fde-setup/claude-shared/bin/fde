@@ -75,6 +75,9 @@ try:
     # Atlassian Teamwork Graph CLI: one classifier for what counts as a write,
     # shared with the fde-core twg-guard hook.
     import fde_twg  # noqa: E402
+    # Graphify code graphs: operator-started, code-only builds of a run's
+    # working folder for the read-only graphify connector.
+    import fde_graph  # noqa: E402
 except ImportError as _exc:  # pragma: no cover — an install missing half of itself
     sys.exit(f"fde: the MCP catalogue library is missing ({_exc}).\n"
              f"       It belongs at {_here.parent / 'lib' / 'fde_mcp.py'}.\n"
@@ -5529,6 +5532,50 @@ def cmd_workdir(args):
     return 0
 
 
+def _graph_connector(run):
+    """Whether the graphify connector reaches this run, and if not, why."""
+    catalog, _user, _health, chosen, refused = run_mcp_effective(run)
+    if catalog is None or "graphify" not in catalog.servers:
+        return {"state": "not-in-catalogue", "reason": "this installation has no graphify entry"}
+    if "graphify" in chosen:
+        return {"state": "available", "reason": None}
+    state, reason = refused.get("graphify", ("not-selected", "not part of this run's effective set"))
+    return {"state": str(state), "reason": str(reason)}
+
+
+def cmd_graph(args):
+    """Show, or start building, the Graphify code graph of this run's working folder."""
+    run = Run(args.run_id)
+    working_dir = run_working_dir(run.manifest())
+    executable = fde_mcp._which("graphify")
+    try:
+        if args.worker:
+            record = fde_graph.run_worker(run.dir, working_dir, executable)
+            run.event("graph.built", state=record.get("state"), exitCode=record.get("exitCode"),
+                      workingDir=working_dir,
+                      graph=fde_graph.graph_summary(working_dir))
+            return 0 if record.get("state") == "succeeded" else 1
+        if args.build:
+            record = fde_graph.start_build(run.dir, working_dir, executable,
+                                           pathlib.Path(__file__).resolve(), run.id)
+            run.event("graph.build", workingDir=working_dir, startedAt=record["startedAt"])
+    except fde_graph.GraphError as exc:
+        die(exc.message, exc.exit_code)
+    payload = fde_graph.status(run.dir, working_dir, executable, _graph_connector(run))
+    if args.json:
+        return emit_json({"schemaVersion": SCHEMA_VERSION, "runId": run.id, **payload})
+    graph = payload["graph"]
+    print(f"run        {run.id}")
+    print(f"folder     {working_dir or '(not set)'}")
+    print(f"graphify   {executable or 'not installed — ' + payload['setup']}")
+    print(f"graph      " + (f"{graph.get('nodes')} nodes, {graph.get('edges')} edges, "
+                             f"built {graph.get('builtAt')}" if graph["exists"] else "not built"))
+    print(f"build      {payload['build'].get('state')}")
+    connector = payload["connector"]
+    print(f"connector  {connector['state']}" + (f" — {connector['reason']}" if connector["reason"] else ""))
+    return 0
+
+
 def cmd_context_dirs(args):
     """Show, add, remove or clear the folders attached to a run as context.
 
@@ -7074,6 +7121,10 @@ CLAUDE_VERIFICATION_COMMANDS = (
     "Bash(quiet npm test)", "Bash(quiet npm run lint)",
     "Bash(quiet npm run typecheck)", "Bash(quiet npm run build)",
     "Bash(npx vitest run:*)", "Bash(npx prettier --check:*)",
+    # Python projects: tests run from the project venv, which holds pytest and
+    # the project's dependencies (a bare `pytest` is usually not installed).
+    "Bash(.venv/bin/pytest:*)", "Bash(quiet .venv/bin/pytest:*)",
+    "Bash(.venv/bin/python -m pytest:*)",
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
 )
 
@@ -7088,7 +7139,11 @@ def _claude_tool_scope(run: "Run", stage: str, disabled=()) -> list[str]:
       by wording in the task.
     - --add-dir: the run directory, so the task file, context files and filed
       evidence are readable without a permission prompt nobody can answer in
-      print mode. Nothing outside the project and the run is added."""
+      print mode.
+    - --add-dir for each operator-attached context folder, but only when the
+      enforced tool set is read-only (no Edit, Write or Bash), so attaching a
+      folder never grants a sub-agent write access to it. Nothing else outside
+      the project and the run is added."""
     tools = list(CLAUDE_READ_TOOLS)
     if stage in CLAUDE_WEB_STAGES:
         tools += CLAUDE_WEB_TOOLS
@@ -7100,8 +7155,11 @@ def _claude_tool_scope(run: "Run", stage: str, disabled=()) -> list[str]:
         artifacts = f"/{(run.dir.resolve() / 'artifacts').as_posix()}/**"
         permissions = ["--allowedTools", ",".join(
             (*CLAUDE_VERIFICATION_COMMANDS, f"Edit({artifacts})", f"Write({artifacts})"))]
-    return permissions + ["--strict-mcp-config", "--tools", ",".join(tools),
-            "--add-dir", str(run.dir.resolve())]
+    dirs = ["--add-dir", str(run.dir.resolve())]
+    if not set(tools) & set(CLAUDE_EDIT_TOOLS):
+        for folder in _context_dirs(read_json(run.manifest_path) or {}):
+            dirs += ["--add-dir", folder]
+    return permissions + ["--strict-mcp-config", "--tools", ",".join(tools)] + dirs
 
 
 def _claude_context_section(context_files) -> str:
@@ -11500,7 +11558,15 @@ ROUTING_RETRY_CLASSIFICATIONS = {
     "invalid-contract": "the output did not satisfy the task's stated output contract",
     "failed-validation": "a deterministic validation of the output failed",
     "failed-checkpoint": "a checkpoint this stage requires did not pass",
+    "blocked-environment": "the run's environment denied the specialist something it "
+                           "needed — a missing context folder, a refused read, a tool "
+                           "not granted — so the model was never the problem",
 }
+
+# Classifications a stronger model cannot fix. They retry on the same route
+# (bounded by the retry count) instead of climbing the ladder: paying for a
+# bigger model to hit the same denied read is the escalation buying nothing.
+ROUTING_SAME_TIER_CLASSIFICATIONS = ("blocked-environment",)
 
 ROUTING_ATTEMPT_MODES = ("initial", "retry", "escalation")
 ROUTING_ATTEMPT_OUTCOMES = ("pass", "fail", "unknown")
@@ -11845,6 +11911,15 @@ def plan_next_attempt(run: Run, agents, doc, task, *, probe=False):
         mode, reason = "retry", (
             f"one same-tier retry for a classified transient provider failure "
             f"({ROUTING_RETRY_CLASSIFICATIONS[classification]})")
+    elif classification in ROUTING_SAME_TIER_CLASSIFICATIONS:
+        # Never escalates; the retry count still bounds how often it can repeat.
+        choice = {"model": last.get("model"), "effort": current_effort,
+                  "tier": current_tier,
+                  "costUnits": last.get("estimatedCostUnits"),
+                  "label": last.get("model")}
+        mode, reason = "retry", (
+            f"same-tier retry: {ROUTING_RETRY_CLASSIFICATIONS[classification]}; "
+            f"fix the environment before running it again")
     else:
         # Everything else climbs, one rung, along the ladder that was frozen.
         index = _rung_of(policy, ladder, current_tier, current_effort)
@@ -15577,6 +15652,14 @@ def main(argv=None):
     s.add_argument("--clear", action="store_true")
     s.add_argument("--json", action="store_true")
     s.set_defaults(fn=cmd_workdir)
+
+    s = sub.add_parser("graph", help="show or build the Graphify code graph of a run's working folder")
+    s.add_argument("run_id")
+    s.add_argument("--build", action="store_true",
+                   help="start a code-only background build (operator only)")
+    s.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_graph)
 
     s = sub.add_parser("delete", help="move a run and all its records to recoverable trash")
     s.add_argument("run_id")

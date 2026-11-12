@@ -1,0 +1,254 @@
+{
+  "accepted": {
+    "executables": false,
+    "hooks": false
+  },
+  "commit": "0dfb5bf3eebd551d1e805c3ab16cbaa9b1c2c42a",
+  "commitDate": null,
+  "commitVerified": false,
+  "executables": [],
+  "fileCount": 42,
+  "files": [
+    {
+      "bytes": 921,
+      "path": ".claude-plugin/agents/bootstrap_orchestrator.md",
+      "sha256": "b07f80ac2b54b840a48b290221e4a15d97b2e90de5ed3d2760efba4112760930"
+    },
+    {
+      "bytes": 666,
+      "path": ".claude-plugin/agents/codebase_details.md",
+      "sha256": "17d4f89bb8786f78eca6d9e01e31493497cf4c2af55fa97342507648e185b78d"
+    },
+    {
+      "bytes": 657,
+      "path": ".claude-plugin/agents/comprehension.md",
+      "sha256": "78356e3e5e89c3d4a6b9d51865ad81f1b256cb3289869a4070e149b7b90ae7f2"
+    },
+    {
+      "bytes": 641,
+      "path": ".claude-plugin/agents/design_critic.md",
+      "sha256": "02058b72fe6c249ac0efc393069e9bb32a9890204f4efb8c51ffad36b8e4056e"
+    },
+    {
+      "bytes": 673,
+      "path": ".claude-plugin/agents/implementation_readiness.md",
+      "sha256": "98e7f8ccf177f6964e0dabe01d9b5ab429c8af7fc3bc5ba4178c84aaf1f90848"
+    },
+    {
+      "bytes": 639,
+      "path": ".claude-plugin/agents/structural.md",
+      "sha256": "33237f2b2147903a270fae5b649cf638444fc9cf1109964b46db152bef3a5f90"
+    },
+    {
+      "bytes": 628,
+      "path": ".claude-plugin/agents/style.md",
+      "sha256": "edeb79ef6336337438180b936469301f49782812e0c7a9841e20af2fe50844f2"
+    },
+    {
+      "bytes": 1214,
+      "path": ".claude-plugin/agents/synthesizer.md",
+      "sha256": "91f93f5023467dec7a4c85a2d0761db457b55aa25076b8de356eaa1481b42706"
+    },
+    {
+      "bytes": 637,
+      "path": ".claude-plugin/agents/zoom_out.md",
+      "sha256": "c74662092db4297aebae1367d4614ae42e140fd6080b4276c0327853ae96ce0b"
+    },
+    {
+      "bytes": 13264,
+      "path": ".claude-plugin/icon.png",
+      "sha256": "ac92b3a769ba1754941d93b3cbe6456714f04a5bc123f4e36a7e2ff3e4bc8fbd"
+    },
+    {
+      "bytes": 1281,
+      "path": ".claude-plugin/plugin.json",
+      "sha256": "b57b690c962e00bac6979e3788083a9c8120dc09beaac49b2abff1991d0ab4cc"
+    },
+    {
+      "bytes": 11358,
+      "path": "LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "bytes": 8156,
+      "path": "README.md",
+      "sha256": "c274f35968f44da2e80f504d6a7caea3d3a14bf76a9cd85ae9bdcebf43a4d3f4"
+    },
+    {
+      "bytes": 1706,
+      "path": "agents/bootstrap_orchestrator.md",
+      "sha256": "5c2fa484754f8d582669500d16d5728fe95daff8bd964f8e7f09142c6a666bfc"
+    },
+    {
+      "bytes": 4683,
+      "path": "agents/codebase_details.md",
+      "sha256": "d80db07e449b57b3b3776d1401cca72a54b6b65a0ab218b86f9064ee4b8167bc"
+    },
+    {
+      "bytes": 4748,
+      "path": "agents/comprehension.md",
+      "sha256": "974f4972f717dc7b102a9b1407b3a625749149f2ae905727241e919f43cc3fa5"
+    },
+    {
+      "bytes": 3843,
+      "path": "agents/design_critic.md",
+      "sha256": "cee6294735ce2bd4fea19245852b6eb07cbe8ede7e72a4bfc829f586e4a39d0f"
+    },
+    {
+      "bytes": 3929,
+      "path": "agents/implementation_readiness.md",
+      "sha256": "1f6aa61cfe7cb86dc94943ab3b3fd339e5baba533937198fd10edb06dfa64e8f"
+    },
+    {
+      "bytes": 3954,
+      "path": "agents/structural.md",
+      "sha256": "f0d4fe6faee4e388366b7d653fe353a9b09f45ca1bf5dae29280e351cda7da87"
+    },
+    {
+      "bytes": 4879,
+      "path": "agents/style.md",
+      "sha256": "9330780622baaef8dc683ea78efb3ff8e4583e3dde7ab6092b84df50e8c9ea58"
+    },
+    {
+      "bytes": 4450,
+      "path": "agents/synthesizer.md",
+      "sha256": "402e661fa44684ce51246575d169f65003981846f318cf13cf124c8895b4ccab"
+    },
+    {
+      "bytes": 4903,
+      "path": "agents/zoom_out.md",
+      "sha256": "adc9d7b7db4c304866e61d5e5e446502231abe188ce64656939305e07ae7995f"
+    },
+    {
+      "bytes": 10489,
+      "path": "docs/claude.md",
+      "sha256": "7c8be13c296e582467dec6141a18387168ffc1e32d4e0ece4c29b2af5c631350"
+    },
+    {
+      "bytes": 6849,
+      "path": "docs/getting_started.md",
+      "sha256": "dff32ffc6ea5945436bb3540c3690ba7f80bd5496686f7d041da227efb6a79e3"
+    },
+    {
+      "bytes": 12850,
+      "path": "docs/harnesses.md",
+      "sha256": "dbb0fcb68c3b9f9c95244163e78c991e97e92115a8b28a9162de8a3715c5619d"
+    },
+    {
+      "bytes": 887,
+      "path": "resources/README.md",
+      "sha256": "109c89969542dd5919c3f50f1bcf569c7668a505bff10439044135526e1a6b01"
+    },
+    {
+      "bytes": 1659,
+      "path": "resources/document_standards/feature-spec-standard.md",
+      "sha256": "8e9821e7bfd7c074dd1cec7ba02e3ea09a3fd32e35b91a1463a37c1ee3b9d6a4"
+    },
+    {
+      "bytes": 1155,
+      "path": "resources/document_standards/heilmeier-standard.md",
+      "sha256": "a23bc354a5651bd00d817409a72ebcb7536c249e2038c13255ce89f49f138174"
+    },
+    {
+      "bytes": 1654,
+      "path": "resources/document_standards/implementation-readiness-standard.md",
+      "sha256": "49ef3a44228a14c774ec606477293be6467b232a9e4af9e031a3cad64ed87642"
+    },
+    {
+      "bytes": 1535,
+      "path": "resources/document_standards/re-implementation-standard.md",
+      "sha256": "421aacbf5e9a0d4c5b794edfa4cac333f8cc67bc4cf0e3717efcad4f827e6e46"
+    },
+    {
+      "bytes": 2884,
+      "path": "resources/document_standards/zoom-out-standard.md",
+      "sha256": "0a01013bd363a8d744f8372b65495892360d7339e4e35c767003ae38f48e6799"
+    },
+    {
+      "bytes": 2554,
+      "path": "resources/execution_instructions.md",
+      "sha256": "fa47f016cd8636e3b386faf402d40ac1a3dc987db5bc158cc299db4bf34492c8"
+    },
+    {
+      "bytes": 23764,
+      "path": "skills/egm-bootstrap/SKILL.md",
+      "sha256": "4a63ecf9db2a512f10da122b3767fdd1d501ae28d2d1db9865534557fe0f961b"
+    },
+    {
+      "bytes": 2064,
+      "path": "skills/egm-bootstrap/references/templates.md",
+      "sha256": "f49793727cccbd72afdc4a0569a1d8e8138e943d2fc9b0df772b09deaca80437"
+    },
+    {
+      "bytes": 568,
+      "path": "skills/egm-bootstrap/references/worker-return.schema.json",
+      "sha256": "f18a3822f60a0f117e1582cccac78a90cf14154afca811d4e81ea3fe562e52a5"
+    },
+    {
+      "bytes": 14769,
+      "path": "skills/egm-brainstorm/SKILL.md",
+      "sha256": "fc2adacee9d7f34cd1dac6f641bf779b06f7cc77830e5149e2b57089deed9e2f"
+    },
+    {
+      "bytes": 17479,
+      "path": "skills/egm-draft/SKILL.md",
+      "sha256": "2c107ecd3751635df1eedef261c7e14a79e7bb9429d20753c3f0df5834e1dbec"
+    },
+    {
+      "bytes": 5432,
+      "path": "skills/egm-draft/references/design_doc.md",
+      "sha256": "309246562d1ffd801b3a2cd81f5cbc767d36f7530046f6ac681b6db40c6c7965"
+    },
+    {
+      "bytes": 3169,
+      "path": "skills/egm-drift-report/SKILL.md",
+      "sha256": "c000ffe2e77a9fe74ee6915b314e1547337c95c79a19014c44fd976dc6511476"
+    },
+    {
+      "bytes": 8541,
+      "path": "skills/egm-resolve/SKILL.md",
+      "sha256": "fe12b8712f88b51780d817e6c8f0ac5e7a29961ee111d0fd19bfc2f738d2f531"
+    },
+    {
+      "bytes": 10325,
+      "path": "skills/egm-review-loop/SKILL.md",
+      "sha256": "844b174055d32a7394f1096964a289987272109fff531a080fc9c3c9acef26fa"
+    },
+    {
+      "bytes": 24113,
+      "path": "skills/egm-review/SKILL.md",
+      "sha256": "a172962167d174ae49d86833876d6a8508b77135c8e979b18e24d9dc04a67c1c"
+    }
+  ],
+  "hooks": [],
+  "importedPaths": [
+    ".claude-plugin/**",
+    "LICENSE",
+    "README.md",
+    "agents/**",
+    "docs/claude.md",
+    "docs/getting_started.md",
+    "docs/harnesses.md",
+    "resources/**",
+    "skills/*/SKILL.md",
+    "skills/*/references/**"
+  ],
+  "installFiles": [],
+  "installedAt": "2026-11-05T15:46:09+00:00",
+  "license": "Apache-2.0",
+  "licenseFile": "LICENSE",
+  "localPath": "/sessions/rcw-01pgrfyxk6mpuvpvcuaq8cre/egm-src/repo",
+  "name": "egm",
+  "ref": "0dfb5bf3eebd551d1e805c3ab16cbaa9b1c2c42a",
+  "reviewNote": "Reviewed subset of distributions/claude: seven EGM skills (model invocation disabled upstream; followed by the orchestrator in the main context), nine reviewer/synthesizer personas and Claude adapters (reviewers Read/Grep/Glob only), document standards, Claude and harness integration docs and the Apache-2.0 licence. No hooks, executables, install scripts, MCP servers or network calls. Codex/OpenAI adapters and skill icons are not vendored.",
+  "runtimes": [],
+  "schemaVersion": 1,
+  "subdirectory": "distributions/claude",
+  "totalBytes": 230570,
+  "treeSha256": "994de0f9f6cee304404d867d9c0c60f9a9baf4fb9ba5c29ba998899436640af5",
+  "type": "local",
+  "url": "https://github.com/google/elephant-goldfish-model",
+  "validatedAt": "2026-11-05T15:46:09+00:00",
+  "validationStatus": "valid",
+  "version": "0.1.0"
+}

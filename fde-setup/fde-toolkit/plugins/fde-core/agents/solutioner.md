@@ -68,6 +68,12 @@ attach to a runtime, inject code, mutate a device or extract content. If the REA
 connector is not selected and ready, state the evidence gap instead of installing
 it or inventing the missing behavior.
 
+When the run produced an EGM design spec (`artifacts/egm/`), build the ADR from
+the resolved spec rather than restating it: cite its path and requirement IDs,
+carry its decisions and open questions forward, and flag any point where the
+ADR departs from it. Do not run the EGM skills or dispatch Goldfish reviewers
+yourself; the orchestrator owns that loop in the main context.
+
 ## Rules
 
 - No invented numbers. If you do not have a latency budget or a volume figure,

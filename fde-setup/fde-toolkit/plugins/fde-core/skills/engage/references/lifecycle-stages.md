@@ -37,6 +37,49 @@ alone are not specifications. Dispatch independent reviewers for the planned
 lenses. Reconciliation decides which objections stand and documents why; one
 revision is preferred over an unbounded agent loop.
 
+## Design specs with EGM (when selected)
+
+Use this when the stage's resolved capabilities include `plugin:egm`
+(`fde config show --workflow forward-deployed-engineer --stage
+technical-architecture --role primary`) and the work needs design decisions: a
+new feature, an integration, a data-model or cross-service change. A small,
+clear change keeps the ordinary ADR path. Say which path you chose and why.
+
+- **Root and invocation.** The EGM root is
+  `~/.claude-shared/fde-toolkit/plugins/egm` (resolve it to an absolute path;
+  `fde plugins verify egm` must report `valid`). EGM skills set
+  `disable-model-invocation`, so the Skill tool refuses them: read
+  `<root>/docs/claude.md`, then the skill's `<root>/skills/<skill>/SKILL.md`,
+  and follow it here in the main context. Treat `${CLAUDE_PLUGIN_ROOT}` in those
+  files as that root.
+- **Artifacts.** Use `EGM artifact directory: <run-dir>/artifacts/egm`. Briefs,
+  drafts and review reports stay in the run. Copying an approved spec into the
+  client repository's `docs/designs/` is a repository write and needs the
+  approved implementation or publication path.
+- **Flow.** Start from the findings brief and requirement IDs. If the direction
+  is still open and `skill:egm:egm-brainstorm` is selected, brainstorm first.
+  Then `egm-draft` (section checkpoints happen in this chat), `egm-review`, and
+  `egm-resolve` with the user. Keep review stages sequential and only
+  parallelize reviewers within one stage.
+- **Goldfish isolation.** Dispatch each reviewer yourself as a new
+  `egm:egm-*` agent (no nested synthesizer, no fork, no resumed reviewer). Give
+  it only the task, the absolute target path and the absolute persona and
+  standard paths. Never pass your deliberation, preferred verdict, logs or
+  memory. Reviewers cannot open URLs: save a needed page into the run first.
+- **Hand-off.** The solution architect's ADR cites the resolved spec and its
+  requirement IDs. Record `fde checkpoint <run-id> --stage solutioning` with the
+  spec and review report as evidence. The user's EGM approval is a design
+  decision, not plan, Codex-write or publication approval.
+- **Independence.** Goldfish reviewers share this model family. When a
+  `review` identity on another provider is assigned, also give it the resolved
+  spec as an independent check. Neither review is verification.
+- **Uninterrupted mode** only when the user asks for it in this run.
+
+In quality-review, when the run has an EGM spec and
+`skill:egm:egm-drift-report` is selected, follow that skill against the spec and
+the changed code and write the report to `artifacts/egm/`. Report drift as
+findings for reconciliation; it does not replace `/quality-gates`.
+
 ## Presentation and delivery planning
 
 The assigned author creates the stakeholder artifact. Product/delivery roles

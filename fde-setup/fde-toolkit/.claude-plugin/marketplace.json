@@ -20,6 +20,11 @@
       "description": "Agent that simplifies and refines code for clarity, consistency, and maintainability while preserving functionality"
     },
     {
+      "name": "egm",
+      "source": "./plugins/egm",
+      "description": "Pinned Elephant-Goldfish Model: deep-context spec drafting with fresh-context Goldfish design review and drift reports."
+    },
+    {
       "name": "evo",
       "source": "./plugins/evo",
       "description": "Structured experiment-driven code optimization using tree search and parallel subagents"

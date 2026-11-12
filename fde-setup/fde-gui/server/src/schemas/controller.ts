@@ -69,6 +69,38 @@ export const runListSchema = z
   })
   .passthrough()
 
+// `fde graph <run-id> --json`: the Graphify code graph of the run's working folder.
+export const runGraphSchema = z
+  .object({
+    schemaVersion: SCHEMA_VERSION,
+    runId: z.string(),
+    workingDir: z.string().nullable(),
+    installed: z.boolean(),
+    setup: z.string(),
+    graph: z
+      .object({
+        exists: z.boolean(),
+        builtAt: z.string().nullish(),
+        nodes: z.number().int().nullish(),
+        edges: z.number().int().nullish(),
+        communities: z.number().int().nullish(),
+        graphifyVersion: z.string().nullish(),
+      })
+      .passthrough(),
+    build: z
+      .object({
+        state: z.enum(['idle', 'running', 'succeeded', 'failed']),
+        startedAt: z.string().nullish(),
+        finishedAt: z.string().nullish(),
+        exitCode: z.number().int().nullish(),
+        error: z.string().nullish(),
+        logTail: z.string().nullish(),
+      })
+      .passthrough(),
+    connector: z.object({ state: z.string(), reason: z.string().nullable() }).passthrough(),
+  })
+  .passthrough()
+
 export const runDeletedSchema = z
   .object({
     schemaVersion: SCHEMA_VERSION,

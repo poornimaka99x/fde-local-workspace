@@ -692,7 +692,7 @@ settings_file="$run_dir/mcp/claude-$orchestrator.settings.json"
 # silently replacing fde-core skills with an unrelated project plugin set.
 # Copy only plugin configuration; credentials and unrelated account preferences
 # must never be written into the run directory.
-python3 - "$profile_dir/settings.json" "$settings_file" <<'PY'
+python3 - "$profile_dir/settings.json" "$settings_file" "$SHARED" <<'PY'
 import json, pathlib, sys
 
 profile_path = pathlib.Path(sys.argv[1])
@@ -712,6 +712,19 @@ if profile_path.is_file():
         if dropped:
             print("fde-start: not loaded in this run (outside the FDE toolkit): "
                   + ", ".join(dropped), file=sys.stderr)
+        if kept.get("egm@fde-toolkit"):
+            # REQ-EGM-004: EGM keeps its reviewer personas and document standards
+            # in the plugin, outside the project. Goldfish reviewers read them on
+            # every review, so grant Read on exactly those folders - in the
+            # installed cache and in the verified toolkit tree - and nothing
+            # else. Read only: --add-dir would widen edit access too.
+            roots = [profile_path.parent / "plugins" / "cache" / "fde-toolkit" / "egm" / "*",
+                     pathlib.Path(sys.argv[3]) / "fde-toolkit" / "plugins" / "egm"]
+            rules = [f"Read(/{root.as_posix()}/{folder}/**)"
+                     for root in roots for folder in ("agents", "docs", "resources", "skills")]
+            permissions = run_settings.setdefault("permissions", {})
+            allow = permissions.setdefault("allow", [])
+            allow.extend(rule for rule in rules if rule not in allow)
     markets = profile_settings.get("extraKnownMarketplaces")
     if isinstance(markets, dict) and "fde-toolkit" in markets:
         run_settings["extraKnownMarketplaces"] = {"fde-toolkit": markets["fde-toolkit"]}

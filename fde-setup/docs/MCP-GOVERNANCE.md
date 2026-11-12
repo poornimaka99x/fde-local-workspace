@@ -95,7 +95,7 @@ A profile is a named slice of the catalogue for a kind of work.
 
 | Profile | Servers | Docker profile |
 | --- | --- | --- |
-| `coding` | context7, projectatlas, openwiki, serena | `coding` |
+| `coding` | context7, projectatlas, openwiki, rea, serena, graphify | `coding` |
 | `frontend-testing` | context7, projectatlas, openwiki, playwright, chrome-devtools | `frontend-testing` |
 | `client-delivery` | context7, projectatlas, openwiki, atlassian, figma, microsoft365 | `client-delivery` |
 | `data` | context7, projectatlas, openwiki, dbhub | `data` |
@@ -150,6 +150,25 @@ fde mcp verify serena
 FDE detects it; it never installs it. Claude gets `--context claude-code`, Codex
 gets `--context codex`, from one catalogue entry. Its editing and shell tools are
 denied; symbol lookup, references and navigation are allowed.
+
+### Graphify — install the pinned release and build a graph
+```bash
+uv tool install "graphifyy[mcp]==0.9.105"
+cd /path/to/repository
+GRAPHIFY_BACKEND=none graphify update .   # repository write: use implementation approval
+fde mcp verify graphify
+```
+Graphify serves a prebuilt code knowledge graph (`graphify-out/graph.json`) for
+cross-file questions: how two components connect, what a central module touches.
+The PyPI package is `graphifyy` (double y); other `graphify*` packages are not
+the same project. FDE never installs it or builds the graph. The governed server
+sets `GRAPHIFY_BACKEND=none` and `GRAPHIFY_QUERY_LOG_DISABLE=1`, exposes only the
+graph query tools, and denies `list_prs`, `get_pr_impact` and `triage_prs`
+because they call GitHub through `gh` with your credentials. Edges marked
+`INFERRED` are leads; confirm them against current source with ProjectAtlas or
+Serena. Build with `GRAPHIFY_BACKEND=none` for client code so nothing leaves the
+machine, and add `graphify-out/` to the repository's `.gitignore` unless the
+client wants it committed.
 
 ### Playwright — ready once verified
 ```bash

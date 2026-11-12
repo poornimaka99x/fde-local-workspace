@@ -17,6 +17,7 @@ import {
   attachmentListSchema,
   runCreatedSchema,
   runDeletedSchema,
+  runGraphSchema,
   runListSchema,
   statusSchema,
   type RunSummary,
@@ -487,6 +488,37 @@ export function registerRunRoutes(
       }
     },
   )
+
+  // The Graphify code graph of the run's working folder. Reading is free;
+  // building writes graphify-out/ into that folder, so it is a mutation the
+  // controller starts in the background (code-only, no LLM) and this route
+  // returns at once. The page polls the status while a build runs.
+  app.get<{ Params: { runId: string } }>('/api/runs/:runId/graph', async (request, reply) => {
+    const { runId } = request.params
+    if (!requireRunId(runId)) {
+      return problem(reply, 400, 'invalid-run-id', 'That is not a valid run id.')
+    }
+    return runGraphSchema.parse(await runControllerJson(config, ['graph', runId, '--json']))
+  })
+
+  app.post<{ Params: { runId: string } }>('/api/runs/:runId/graph/build', async (request, reply) => {
+    const { runId } = request.params
+    if (!requireRunId(runId)) {
+      return problem(reply, 400, 'invalid-run-id', 'That is not a valid run id.')
+    }
+    const release = services.locks.tryAcquire(`run:${runId}`)
+    if (release === null) {
+      return problem(reply, 409, 'busy', 'This run is being changed right now.')
+    }
+    try {
+      const result = runGraphSchema.parse(
+        await runControllerJson(config, ['graph', runId, '--build', '--json']))
+      services.watcher.touch()
+      return result
+    } finally {
+      release()
+    }
+  })
 
   app.post<{ Params: { runId: string } }>(
     '/api/runs/:runId/orchestrator',

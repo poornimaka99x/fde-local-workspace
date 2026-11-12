@@ -56,7 +56,7 @@ fde routing override <run-id> (--task-id <task-id> | --orchestrator)
           --reason <text> [--approve] --json
 fde routing attempts <run-id> [--task-id <task-id>] --json
 fde routing outcome <run-id> --task-id <task-id> --status pass|fail
-          [--classification transient-provider|invalid-contract|failed-validation|failed-checkpoint]
+          [--classification transient-provider|invalid-contract|failed-validation|failed-checkpoint|blocked-environment]
           [--evidence <text> ...] [--usage-file <path>] --json
 fde routing refresh-retries <run-id> --task-id <task-id> --reason <text>
           [--approve] --json
@@ -445,9 +445,14 @@ or frozen.
   on and must not be modified. A recorded folder that no longer exists is
   skipped with a warning. **"Read-only" is an instruction in the prompt, not an
   enforced permission**: `--add-dir` grants the session the same tool access it
-  has in its working folder. Specialist `claude -p` invocations are not given
-  context folders; Codex-led runs record them but are not launched by
-  `fde-start`.
+  has in its working folder.
+- `fde invoke` gives a Claude specialist each existing context folder as
+  `--add-dir` **only when its enforced tool set is read-only** (Read, Grep,
+  Glob, plus web tools where the stage allows them), e.g. research,
+  solutioning and review. Edit-capable stages (implementation, verification)
+  get only the run directory, so attaching a folder never grants a sub-agent
+  write access to it. Codex and Gemini specialists are not given context
+  folders; Codex-led runs record them but are not launched by `fde-start`.
 
 ## What these contracts do not do
 
@@ -906,12 +911,13 @@ allowed.
 | The last attempt has no recorded outcome | Refused: `routing-attempt-unjudged` |
 | It failed with no classification | Refused: `routing-retry-unclassified` |
 | `transient-provider`, first time at this rung | One same-tier retry |
+| `blocked-environment` (missing context folder, refused read, tool not granted) | Same-tier retry, never an escalation; bounded by the retry count |
 | Any other classification, or a second failure at this rung | One rung up the frozen ladder |
 | The approved retry count is used | Refused: `routing-retry-ceiling` (exit 9) |
 | The ladder is at the approved ceiling | Refused: `routing-escalation-ceiling` (exit 9) |
 | The next attempt would pass the approved cost units | Refused: `routing-budget-exhausted` (exit 9) |
 
-The classification list has four entries and none of them is "the answer was not
+The classification list has five entries and none of them is "the answer was not
 what I wanted". A disliked answer is a scoping problem; spending the budget again
 on the same prompt is the most expensive way of not fixing it, and the refusal
 says so.

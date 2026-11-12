@@ -715,3 +715,11 @@ details summary:hover { color: var(--text); }
     scroll-behavior: auto !important;
   }
 }
+
+.graph-kv {
+  display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 7px 12px;
+  margin: 0 0 12px; font-size: 12.5px;
+}
+.graph-kv dt { color: var(--text-subtle); }
+.graph-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .graph-kv { grid-template-columns: minmax(0, 1fr); } }

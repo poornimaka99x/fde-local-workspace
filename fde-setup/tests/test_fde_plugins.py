@@ -28,6 +28,7 @@ PONYTAIL_COMMIT = "356918eba965ee1eac64bd3a7f0dd02108350de5"
 CODE_SIMPLIFIER_COMMIT = "da823e86c8feef13b73b6712af11eadd38c992f6"
 ARCHIFY_COMMIT = "654da74e084e5a1faf708779c23d6172766be9c1"
 REA_COMMIT = "dfe8378cf5a727e3d93d47a5986233175c6ef898"
+EGM_COMMIT = "0dfb5bf3eebd551d1e805c3ab16cbaa9b1c2c42a"
 
 
 class PluginTestCase(unittest.TestCase):
@@ -615,6 +616,87 @@ class ReaTest(PluginTestCase):
             self.assertIn("mcp:fde:rea", stages[stage]["optional"])
             self.assertEqual(stages[stage]["mcpScopes"]["mcp:fde:rea"],
                              ["read", "search"])
+
+
+class EgmTest(PluginTestCase):
+    """REQ-EGM-001/002/003: pinned spec drafting with fresh-context design review."""
+
+    REVIEWERS = {"agent:egm:egm-zoom-out", "agent:egm:egm-comprehension",
+                 "agent:egm:egm-design", "agent:egm:egm-structural", "agent:egm:egm-style",
+                 "agent:egm:egm-implementation-readiness", "agent:egm:egm-codebase-details"}
+    CORE = {"plugin:egm", "skill:egm:egm-draft", "skill:egm:egm-review",
+            "skill:egm:egm-resolve", "skill:egm:egm-review-loop"}
+
+    def test_egm_ships_pinned_with_its_licence_and_no_runtime(self):
+        payload = json.loads(self.fde("plugins", "show", "egm", "--json").stdout)["plugin"]
+        self.assertEqual(payload["namespace"], "egm")
+        self.assertEqual(payload["origin"], "external")
+        self.assertEqual(payload["commit"], EGM_COMMIT)
+        self.assertEqual(payload["license"], "Apache-2.0")
+        self.assertTrue(payload["pinned"])
+        self.assertEqual(payload["contributes"], {"skill": 7, "agent": 9})
+        self.assertEqual(payload["dependencies"], [])
+        lock = json.loads((self.plugins / "egm" / ".claude-plugin" / "fde-lock.json")
+                          .read_text(encoding="utf-8"))
+        self.assertEqual(lock["hooks"], [])
+        self.assertEqual(lock["executables"], [])
+
+    def test_the_vendored_egm_subset_still_matches_its_pin(self):
+        payload = json.loads(self.fde("plugins", "verify", "egm", "--json").stdout)
+        self.assertEqual(payload["results"][0]["state"], "valid")
+
+    def test_goldfish_reviewer_adapters_are_read_only(self):
+        for adapter in (self.plugins / "egm" / ".claude-plugin" / "agents").glob("*.md"):
+            meta = cap.frontmatter(adapter.read_text(encoding="utf-8"))
+            if meta["name"] in ("egm-synthesizer", "egm-bootstrap-orchestrator"):
+                continue
+            self.assertEqual(cap.declared_tools(meta["tools"]), ["Read", "Grep", "Glob"],
+                             adapter.name)
+
+    def test_egm_review_is_primary_only_in_technical_architecture(self):
+        primary, _ = self.resolved("--workflow", "forward-deployed-engineer",
+                                   "--stage", "technical-architecture", "--role", "primary")
+        reviewer, _ = self.resolved("--workflow", "forward-deployed-engineer",
+                                    "--stage", "technical-architecture", "--role", "reviewer")
+        enabled = set(primary["enabled"])
+        self.assertTrue((self.CORE | self.REVIEWERS) <= enabled)
+        self.assertIn("tool:fde:Task", enabled)
+        self.assertNotIn("skill:egm:egm-brainstorm", enabled)
+        self.assertNotIn("agent:egm:egm-synthesizer", enabled)
+        self.assertNotIn("skill:egm:egm-bootstrap", enabled)
+        self.assertFalse({c for c in reviewer["enabled"] if ":egm" in c or c == "plugin:egm"})
+        self.assertNotIn("tool:fde:Task", reviewer["enabled"])
+
+    def test_no_other_stage_enables_an_egm_skill(self):
+        template = json.loads(self.fde("workflow", "show", "forward-deployed-engineer",
+                                       "--json").stdout)["workflow"]
+        for stage in template["stages"]:
+            if stage["name"] == "technical-architecture":
+                continue
+            for role in ("primary", "reviewer"):
+                document, _ = self.resolved("--workflow", "forward-deployed-engineer",
+                                            "--stage", stage["name"], "--role", role)
+                skills = {c for c in document["enabled"] if c.startswith("skill:egm:")}
+                self.assertEqual(skills, set(), f"{stage['name']}/{role}")
+
+    def test_brainstorm_and_drift_report_are_offered_not_enabled(self):
+        template = json.loads(self.fde("workflow", "show", "forward-deployed-engineer",
+                                       "--json").stdout)["workflow"]
+        stages = {stage["name"]: stage for stage in template["stages"]}
+        self.assertIn("skill:egm:egm-brainstorm", stages["technical-architecture"]["optional"])
+        self.assertIn("skill:egm:egm-drift-report", stages["quality-review"]["optional"])
+        self.fde("config", "set", "skill:egm:egm-drift-report", "enabled",
+                 "--scope", "stage:forward-deployed-engineer/quality-review")
+        document, _ = self.resolved("--workflow", "forward-deployed-engineer",
+                                    "--stage", "quality-review", "--role", "primary")
+        self.assertIn("skill:egm:egm-drift-report", document["enabled"])
+
+    def test_orchestrator_guidance_keeps_egm_in_the_main_context(self):
+        guide = (self.plugins / "fde-core" / "skills" / "engage" / "references"
+                 / "lifecycle-stages.md").read_text(encoding="utf-8")
+        for phrase in ("plugin:egm", "disable-model-invocation", "artifacts/egm",
+                       "no nested synthesizer", "Neither review is verification"):
+            self.assertIn(phrase, guide)
 
 
 class GovernanceTest(PluginTestCase):

@@ -164,6 +164,60 @@ class FdeStartTest(unittest.TestCase):
         )
         self.assertNotIn("apiKeyHelper", run_settings)
 
+    def test_egm_reviewers_get_read_only_access_to_their_plugin_resources(self):
+        """REQ-EGM-004: Read rules for EGM's resource folders, and nothing wider."""
+        (self.profiles / "work" / "settings.json").write_text(json.dumps({
+            "enabledPlugins": {"fde-core@fde-toolkit": True, "egm@fde-toolkit": True},
+        }))
+        env = dict(os.environ)
+        env.update({
+            "HOME": str(self.home),
+            "CLAUDE_SHARED": str(self.shared),
+            "CLAUDE_PROFILES_DIR": str(self.profiles),
+            "FDE_RUNS_DIR": str(self.shared / "runs"),
+            "FDE_CONTROLLER": str(FDE),
+            "FDE_MCP_SYNC": str(self.shared / "bin/mcp-sync"),
+            "FDE_CLAUDE_BIN": str(self.stub),
+            "FDE_TEST_LOG": str(self.log),
+            "FDE_TEST_COUNT": str(self.count),
+        })
+        result = subprocess.run(["bash", str(LAUNCHER), "--orchestrator", "work"],
+                                text=True, capture_output=True, env=env)
+        self.assertEqual(result.returncode, 0,
+                         msg=f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}")
+        run = next((self.shared / "runs").iterdir())
+        settings = json.loads((run / "mcp/claude-work.settings.json").read_text())
+        allow = settings["permissions"]["allow"]
+        egm = [rule for rule in allow if "/egm" in rule]
+        cache = (self.profiles / "work" / "plugins" / "cache" / "fde-toolkit" / "egm" / "*")
+        tree = self.shared / "fde-toolkit" / "plugins" / "egm"
+        expected = [f"Read(/{root.as_posix()}/{folder}/**)" for root in (cache, tree)
+                    for folder in ("agents", "docs", "resources", "skills")]
+        self.assertEqual(egm, expected)
+        self.assertNotIn("ARG=--add-dir", [line for line in self.log.read_text().splitlines()
+                                            if "egm" in line])
+
+    def test_no_egm_rules_without_the_plugin(self):
+        (self.profiles / "work" / "settings.json").write_text(json.dumps({
+            "enabledPlugins": {"fde-core@fde-toolkit": True},
+        }))
+        env = dict(os.environ)
+        env.update({
+            "HOME": str(self.home), "CLAUDE_SHARED": str(self.shared),
+            "CLAUDE_PROFILES_DIR": str(self.profiles),
+            "FDE_RUNS_DIR": str(self.shared / "runs"), "FDE_CONTROLLER": str(FDE),
+            "FDE_MCP_SYNC": str(self.shared / "bin/mcp-sync"),
+            "FDE_CLAUDE_BIN": str(self.stub), "FDE_TEST_LOG": str(self.log),
+            "FDE_TEST_COUNT": str(self.count),
+        })
+        result = subprocess.run(["bash", str(LAUNCHER), "--orchestrator", "work"],
+                                text=True, capture_output=True, env=env)
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        run = next((self.shared / "runs").iterdir())
+        settings = json.loads((run / "mcp/claude-work.settings.json").read_text())
+        allow = settings.get("permissions", {}).get("allow", [])
+        self.assertFalse([rule for rule in allow if "/egm" in rule])
+
     def test_resume_uses_an_existing_recorded_request_without_asking_again(self):
         env = dict(os.environ)
         env.update({

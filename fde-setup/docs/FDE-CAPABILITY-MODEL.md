@@ -412,6 +412,38 @@ observations, derivations, inferences and unknowns, preserve evidence IDs and
 limitations, and never claim that decompiler output or a passing static check
 proves unseen runtime behavior.
 
+### Elephant-Goldfish Model (EGM)
+
+`REQ-EGM-001` — Google's EGM is vendored as the pinned `plugin:egm` external
+plugin (version 0.1.0, Apache-2.0) from `distributions/claude` at commit
+`0dfb5bf3eebd551d1e805c3ab16cbaa9b1c2c42a`. The reviewed subset is the seven
+skills, the reviewer personas and their Claude adapters, the document
+standards, the Claude and harness integration docs and the licence. It has no
+hooks, executables, install scripts, MCP servers or network calls. Codex and
+OpenAI adapters are not vendored. Updates go through `fde plugins update`.
+
+`REQ-EGM-002` — The forward-deployed-engineer workflow selects `egm-draft`,
+`egm-review`, `egm-resolve`, `egm-review-loop`, the Goldfish reviewer agents and
+`tool:fde:Task` only for the primary `technical-architecture` role.
+`egm-brainstorm` is offered there and never enabled. The reviewer bundle keeps
+Task disabled and receives no EGM capability. Upstream disables model
+invocation for every EGM skill, so the orchestrator reads and follows the
+`SKILL.md` in the main context, dispatches each reviewer as a new agent with
+only the target and resource paths, and writes artifacts to the run's
+`artifacts/egm/`. Reviewer adapters declare Read, Grep and Glob only.
+
+`REQ-EGM-003` — `egm-drift-report` is offered in `quality-review` and never
+enabled. Its report is a reconciliation input, not verification evidence.
+
+`REQ-EGM-004` — When `egm@fde-toolkit` is enabled for the account, `fde-start`
+adds Read-only permission rules for the EGM `agents/`, `docs/`, `resources/`
+and `skills/` folders, in the profile's plugin cache and in the verified
+toolkit tree, to the run settings. It adds no write rule and no `--add-dir`.
+
+A Goldfish review is fresh-context document review by the same model family.
+It finds unstated assumptions and gaps. It does not prove the design correct,
+and it does not show that another client or session enforces these permissions.
+
 ### Evo autoresearch
 
 The official `evo-hq/evo` plugin is imported at `v0.8.0`, commit

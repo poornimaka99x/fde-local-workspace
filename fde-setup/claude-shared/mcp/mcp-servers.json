@@ -9,7 +9,7 @@
     "coding": {
       "label": "Coding",
       "description": "Repository work: semantic navigation and version-accurate library documentation.",
-      "servers": ["context7", "projectatlas", "openwiki", "rea", "serena"],
+      "servers": ["context7", "projectatlas", "openwiki", "rea", "serena", "graphify"],
       "docker": "coding"
     },
     "frontend-testing": {
@@ -287,6 +287,58 @@
       "doNotUseWhen": "A small, direct read of a known file, or a generated / non-code file — the ordinary filesystem tools are cheaper and clearer there.",
       "gateway": { "docker": "coding" },
       "note": "Semantic code navigation over LSP. FDE never installs it: it is detected, and the exact setup command is shown when it is absent. Its editing tools are denied here; an implementation write still goes through the run's own approval, not through this server."
+    },
+
+    "graphify": {
+      "enabled": true,
+      "transport": "stdio",
+      "command": "graphify-mcp",
+      "args": ["graphify-out/graph.json"],
+      "env": { "GRAPHIFY_BACKEND": "none", "GRAPHIFY_QUERY_LOG_DISABLE": "1" },
+      "startupTimeoutSeconds": 60,
+      "targets": [
+        "role:research", "role:solutioning", "role:implementation", "role:review",
+        "role:testEngineering", "role:ciInvestigation", "role:standardsReview",
+        "role:securityReview"
+      ],
+      "stages": ["research", "solutioning", "review", "implementation", "verification"],
+      "profiles": ["coding"],
+      "requires": {
+        "executables": ["graphify-mcp"],
+        "setup": "uv tool install \"graphifyy[mcp]==0.9.105\"; then build a code-only graph once from each repository root inside an approved implementation task: GRAPHIFY_BACKEND=none graphify update .",
+        "docsUrl": "https://github.com/Graphify-Labs/graphify"
+      },
+      "package": {
+        "manager": "uv",
+        "name": "graphifyy",
+        "version": "0.9.105",
+        "install": "uv tool install \"graphifyy[mcp]==0.9.105\"",
+        "update": "change the pinned version here, install that version, then: mcp-sync"
+      },
+      "auth": "none",
+      "classification": "repository-local",
+      "mutation": "mutation-capable",
+      "readOnlyPolicy": "patterns",
+      "allowTools": [
+        "^query_graph$", "^get_node$", "^get_neighbors$", "^get_community$",
+        "^god_nodes$", "^graph_stats$", "^shortest_path$"
+      ],
+      "denyTools": ["^list_prs$", "^get_pr_impact$", "^triage_prs$"],
+      "_scopes": "The graph tools only read graphify-out/graph.json. The PR tools shell out to the gh CLI and reach GitHub under the operator's own credentials, so they are left unclassified (administer) and denied.",
+      "scopes": {
+        "read": ["^get_node$", "^get_neighbors$", "^get_community$", "^god_nodes$", "^graph_stats$"],
+        "search": ["^query_graph$", "^shortest_path$"]
+      },
+      "mutationApproval": {
+        "gate": "denied",
+        "note": "The served tools never write. Building or refreshing graphify-out/ is a repository write done with the graphify CLI inside an approved implementation task, not through this server. The GitHub PR tools stay denied; selecting this connector cannot approve them."
+      },
+      "verify": { "method": "tools/list", "timeoutSeconds": 60 },
+      "useWhen": "A repository has a built graphify-out/graph.json and a task needs cross-file structure: how two components connect, what a central module touches, or which community a concept lives in. Run FDE from that repository root.",
+      "preferOver": ["reading many files to trace a dependency path", "guessing how distant modules relate"],
+      "doNotUseWhen": "No graph has been built, the graph is stale and a rebuild is not approved, or the answer is in a small known file. Use ProjectAtlas or Serena for exact current source and symbol references; graph edges marked INFERRED are leads to verify against source, not evidence.",
+      "gateway": { "docker": "coding" },
+      "note": "Graphify serves a prebuilt code knowledge graph over MCP. FDE pins 0.9.105, never installs it or builds the graph, disables LLM backends and query logging, exposes only the graph query tools, and denies the GitHub PR tools."
     },
 
     "rea": {

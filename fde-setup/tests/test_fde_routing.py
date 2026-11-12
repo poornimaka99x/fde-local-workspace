@@ -1105,6 +1105,46 @@ class TestInvocation(RoutingTest):
         self.assertEqual(payload["route"]["source"], "approved-routing")
         self.assertEqual(payload["env"]["CLAUDE_PROFILE"], "msc")
 
+    def test_operator_context_folders_reach_read_only_specialists(self):
+        run_id = self.approved_run()
+        folder = self.sb.tmp / "client-docs"
+        folder.mkdir(exist_ok=True)
+        added = self.sb.fde("context-dirs", run_id, "--add", str(folder))
+        self.assertEqual(added.returncode, 0, added.stderr)
+        (self.sb.shared / "runs" / run_id / "tasks" / "s.md").write_text("go")
+        dry = self.sb.fde("invoke", run_id, "claude_msc", "tasks/s.md",
+                          "--stage", "solutioning", "--task-id", "solutioning-1",
+                          "--dry-run")
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        argv = json.loads(dry.stdout)["argv"]
+        self.assertEqual([argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"],
+                         [str((self.sb.shared / "runs" / run_id).resolve()),
+                          str(folder.resolve())])
+
+    def test_an_edit_capable_stage_gets_no_write_access_to_context_folders(self):
+        loader = importlib.machinery.SourceFileLoader(
+            "fde_context_scope_under_test", str(SRC_SHARED / "bin" / "fde"))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        fde = importlib.util.module_from_spec(spec)
+        loader.exec_module(fde)
+        run_dir = self.sb.tmp / "scope-run"
+        run_dir.mkdir(exist_ok=True)
+        folder = self.sb.tmp / "client-docs-2"
+        folder.mkdir(exist_ok=True)
+        (run_dir / "manifest.json").write_text(json.dumps({"contextDirs": [str(folder)]}))
+
+        class FakeRun:
+            dir = run_dir
+            manifest_path = run_dir / "manifest.json"
+
+        def dirs(argv):
+            return [argv[i + 1] for i, a in enumerate(argv) if a == "--add-dir"]
+
+        self.assertEqual(dirs(fde._claude_tool_scope(FakeRun, "research")),
+                         [str(run_dir.resolve()), str(folder)])
+        self.assertEqual(dirs(fde._claude_tool_scope(FakeRun, "implementation")),
+                         [str(run_dir.resolve())])
+
     def test_bedrock_keeps_its_environment_handling_alongside_the_routed_model(self):
         run_id = self.routed_run(roles={"solutioning": "claude_bedrock",
                                         "review": "claude_alt"})
@@ -1148,7 +1188,16 @@ class TestInvocation(RoutingTest):
         allowed = scope[scope.index("--allowedTools") + 1].split(",")
         self.assertIn("Bash(pnpm test)", allowed)
         self.assertIn("Bash(terraform -chdir=infra/envs/test init -backend=false)", allowed)
-        self.assertFalse(any("*" in command for command in allowed))
+        self.assertIn("Bash(.venv/bin/pytest:*)", allowed)
+        self.assertIn("Bash(quiet .venv/bin/pytest:*)", allowed)
+        # Shell commands are exact or an explicit `:*` prefix rule — never a
+        # free wildcard. File writes stay inside this run's artifacts folder.
+        artifacts = f"/{(run.dir.resolve() / 'artifacts').as_posix()}/**"
+        for command in allowed:
+            if command.startswith("Bash("):
+                self.assertNotIn("*", command.removesuffix(":*)"), command)
+            else:
+                self.assertIn(command, (f"Edit({artifacts})", f"Write({artifacts})"))
         self.assertNotIn("--allowedTools", FDE._claude_tool_scope(run, "review"))
         disabled = FDE._claude_tool_scope(run, "verification", ["Bash"])
         self.assertNotIn("--allowedTools", disabled)
@@ -1721,7 +1770,8 @@ class TestAttempts(AttemptTest):
         self.assertIn("a disliked answer is not a reason", blocked.stderr)
         self.assertIn("change the task or the plan", blocked.stderr)
         for permitted in ("transient-provider", "invalid-contract",
-                          "failed-validation", "failed-checkpoint"):
+                          "failed-validation", "failed-checkpoint",
+                          "blocked-environment"):
             self.assertIn(permitted, blocked.stderr)
 
     def test_an_unrecognised_classification_is_refused(self):
@@ -1765,6 +1815,22 @@ class TestAttempts(AttemptTest):
         self.assertEqual([a["attempt"] for a in attempts if "supersedes" not in a],
                          [1, 2])
         self.assertEqual({a["model"] for a in attempts}, {"big"})
+
+    def test_a_blocked_environment_retries_at_the_same_tier_and_never_escalates(self):
+        run_id = self.approved()
+        allowed = self.routing_doc(run_id)["limits"]["maxRetries"]
+        for _ in range(allowed):
+            self.attempt(run_id)
+            answer = json.loads(self.outcome(
+                run_id, classification="blocked-environment").stdout)
+            self.assertTrue(answer["retryPermitted"], answer)
+            self.assertEqual(answer["nextAttempt"]["mode"], "retry")
+            self.assertEqual(answer["nextAttempt"]["model"],
+                             answer["nextAttempt"]["previous"]["model"])
+            self.assertEqual(answer["nextAttempt"]["tier"],
+                             answer["nextAttempt"]["previous"]["tier"])
+        attempts = [a for a in self.ledger(run_id) if a["taskId"] == "solutioning-1"]
+        self.assertFalse([a for a in attempts if a["mode"] == "escalation"])
 
     def test_implementation_session_limit_fails_over_to_next_claude_account(self):
         self.sb.bindir.joinpath("claude").write_text(

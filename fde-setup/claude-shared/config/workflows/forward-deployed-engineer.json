@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "forward-deployed-engineer",
   "label": "Forward Deployed Engineer",
-  "revision": "2026-10-19.2",
+  "revision": "2026-11-10.1",
   "description": "The full forward-deployed delivery lifecycle: business intent through operations, with an independent reviewer at every stage.",
   "_ownership": "Built-in data, layer 8 of the precedence order in docs/FDE-CAPABILITY-MODEL.md. Resolution reads it and never writes it, and an upgrade that replaces this file cannot reach any operator layer.",
   "_unlisted": "A stage bundle is a selection, so a capability this file does not name is not selected for that stage. That is what `unlistedDefault` says, and it is why adding a capability to FDE does not silently widen an existing stage.",
@@ -61,6 +61,7 @@
         "mcp:fde:context7",
         "mcp:fde:figma",
         "mcp:fde:firecrawl",
+        "mcp:fde:graphify",
         "mcp:fde:serena"
       ],
       "mcpScopes": {
@@ -86,11 +87,15 @@
         "mcp:fde:serena": [
           "read",
           "search"
+        ],
+        "mcp:fde:graphify": [
+          "read",
+          "search"
         ]
       },
       "notes": {
         "serena": "Offered for analysis of an existing system, once that analysis is approved.",
-        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
+        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, Graphify for cross-file structure from a built graph, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
       }
     },
     {
@@ -206,6 +211,13 @@
       },
       "primary": {
         "enable": [
+          "agent:egm:egm-codebase-details",
+          "agent:egm:egm-comprehension",
+          "agent:egm:egm-design",
+          "agent:egm:egm-implementation-readiness",
+          "agent:egm:egm-structural",
+          "agent:egm:egm-style",
+          "agent:egm:egm-zoom-out",
           "agent:fde:design-system-steward",
           "agent:fde:integration-scout",
           "agent:fde:reliability-reviewer",
@@ -214,11 +226,17 @@
           "agent:fde:solutioner",
           "agent:fde:standards-reviewer",
           "plugin:archify",
+          "plugin:egm",
           "plugin:rea",
           "script:archify:archify.mjs",
           "skill:archify:archify",
+          "skill:egm:egm-draft",
+          "skill:egm:egm-resolve",
+          "skill:egm:egm-review",
+          "skill:egm:egm-review-loop",
           "skill:rea:reverse-engineer-anything",
           "tool:fde:Bash",
+          "tool:fde:Task",
           "tool:fde:Write"
         ]
       },
@@ -241,10 +259,12 @@
         "mcp:fde:dbhub",
         "mcp:fde:figma",
         "mcp:fde:firecrawl",
+        "mcp:fde:graphify",
         "mcp:fde:openwiki",
         "mcp:fde:projectatlas",
         "mcp:fde:rea",
         "mcp:fde:serena",
+        "skill:egm:egm-brainstorm",
         "skill:fde:feature-specs",
         "skill:ponytail:ponytail-audit",
         "skill:ponytail:ponytail-debt"
@@ -292,6 +312,10 @@
         "mcp:fde:azure": [
           "read",
           "search"
+        ],
+        "mcp:fde:graphify": [
+          "read",
+          "search"
         ]
       },
       "notes": {
@@ -299,7 +323,8 @@
         "rea": "REQ-REA-002/003: when architecture must be recovered from an explicitly authorized binary, application bundle, package, capture or other shipped artifact, use the pinned REA workflow to collect evidence before drawing. Select the connector only when its static tools are needed. Do not use REA for ordinary source architecture, and do not infer permission to execute a target, attach to a runtime, inject code, modify a device or extract content.",
         "dbhub": "Offered when database analysis is in scope.",
         "cloud": "aws and azure are offered read-only, when cloud architecture is in scope.",
-        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
+        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, Graphify for cross-file structure from a built graph, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call.",
+        "egm": "REQ-EGM-002: for work that needs design decisions, the orchestrator follows the pinned EGM draft, review and resolve skills in the main context before the ADR is finalised. Goldfish reviewers are fresh egm:egm-* subagents with Read/Grep/Glob only, so this stage selects Task for the primary role; the reviewer bundle keeps Task disabled. Small, clear changes skip EGM. egm-brainstorm is offered when the direction itself is still open."
       }
     },
     {
@@ -345,6 +370,7 @@
       },
       "optional": [
         "mcp:fde:atlassian",
+        "mcp:fde:graphify",
         "mcp:fde:openwiki",
         "mcp:fde:projectatlas",
         "mcp:fde:serena",
@@ -376,11 +402,15 @@
         "mcp:fde:openwiki": [
           "read",
           "search"
+        ],
+        "mcp:fde:graphify": [
+          "read",
+          "search"
         ]
       },
       "notes": {
         "substitution": "repo-cartographer covers the codebase-discovery role here. The Anthropic feature-dev plugin was considered for it and rejected on licence grounds; this is a recorded substitution with a narrower agent, not a silent one.",
-        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
+        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, Graphify for cross-file structure from a built graph, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
       }
     },
     {
@@ -446,6 +476,7 @@
         "hook:user:evo:SubagentStop",
         "hook:user:evo:UserPromptSubmit",
         "mcp:fde:figma",
+        "mcp:fde:graphify",
         "mcp:fde:openwiki",
         "mcp:fde:projectatlas",
         "mcp:fde:serena",
@@ -484,6 +515,10 @@
         ],
         "mcp:fde:figma": [
           "read"
+        ],
+        "mcp:fde:graphify": [
+          "read",
+          "search"
         ]
       },
       "ponytailMode": "full",
@@ -495,7 +530,7 @@
         "ponytail": "Ponytail runs in full mode here. Its minimal-code guidance never overrides acceptance criteria, security, privacy, accessibility, error handling, data-loss protection, regulatory controls, an accepted ADR, required testing or an approval gate.",
         "ponytailPlugin": "plugin:ponytail is enabled here and in quality-review only. Everywhere else it stays off, which is what keeps its lifecycle hooks out of the stages it has no business in.",
         "serenaScope": "read and search only. Serena's editing tools are withheld by its own allowlist, and repository writes belong to the run's one-time Codex write approval rather than to a connector. Asking for `update` here would be a grant that buys nothing.",
-        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
+        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, Graphify for cross-file structure from a built graph, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
       }
     },
     {
@@ -529,6 +564,7 @@
           "agent:fde:test-engineer",
           "hook:ponytail:SessionStart",
           "hook:ponytail:SubagentStart",
+          "plugin:egm",
           "tool:fde:Bash",
           "tool:fde:Write"
         ]
@@ -555,10 +591,12 @@
         "mcp:fde:chrome-devtools",
         "mcp:fde:dbhub",
         "mcp:fde:figma",
+        "mcp:fde:graphify",
         "mcp:fde:langfuse",
         "mcp:fde:openwiki",
         "mcp:fde:projectatlas",
         "mcp:fde:serena",
+        "skill:egm:egm-drift-report",
         "skill:fde:feature-specs",
         "skill:ponytail:ponytail-audit",
         "skill:ponytail:ponytail-debt",
@@ -611,12 +649,17 @@
         "mcp:fde:langfuse": [
           "read",
           "search"
+        ],
+        "mcp:fde:graphify": [
+          "read",
+          "search"
         ]
       },
       "notes": {
         "langfuse": "Offered when AI observability is in scope.",
         "playwrightScope": "read and update: an end-to-end check has to click, type and navigate. Its tracing, evaluate and upload tools stay outside every scope this workflow grants.",
-        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call."
+        "selection": "Select optional connectors for a named task need before plan approval: ProjectAtlas for indexed navigation, Serena for symbol/reference analysis, Graphify for cross-file structure from a built graph, OpenWiki for existing explanations, Figma for designs, Atlassian for linked requirements, and only the relevant cloud/data/observability service. Browser availability preserves the Bedrock research fallback; it does not require a browser call.",
+        "egm": "REQ-EGM-003: offered when the run produced an EGM design spec. The drift report compares that spec with the implemented code and is written to the run's artifacts; it is document evidence, not verification."
       },
       "ponytailMode": "lite"
     },
@@ -915,7 +958,7 @@
     "_hooks": "The three lifecycle hooks are separate, individually switchable capabilities and are enabled only in the stages where Ponytail itself is on."
   },
   "governance": {
-    "statement": "FDE governance and the project's own instructions take precedence whenever instructions conflict. Guidance from any imported plugin \u2014 Ponytail's minimal-code guidance included \u2014 is advice about how to write code, not permission to deliver less than what was agreed.",
+    "statement": "FDE governance and the project's own instructions take precedence whenever instructions conflict. Guidance from any imported plugin — Ponytail's minimal-code guidance included — is advice about how to write code, not permission to deliver less than what was agreed.",
     "neverOverridden": [
       "business acceptance criteria",
       "security requirements",
@@ -928,5 +971,15 @@
       "required testing",
       "human approval gates"
     ]
+  },
+  "egm": {
+    "plugin": "plugin:egm",
+    "version": "0.1.0",
+    "source": "https://github.com/google/elephant-goldfish-model",
+    "commit": "0dfb5bf3eebd551d1e805c3ab16cbaa9b1c2c42a",
+    "_scope": "REQ-EGM-001/002/003: a pinned, reviewed subset of the Claude distribution. Draft, review, resolve and review-loop are primary-only in technical-architecture; brainstorm is optional there; drift-report is optional in quality-review. No other stage selects EGM.",
+    "_invocation": "Upstream sets disable-model-invocation on every EGM skill, so the Skill tool refuses them. The orchestrator reads the skill's SKILL.md from the installed plugin and follows it in the main context, and dispatches reviewers itself rather than through a nested synthesizer.",
+    "_artifacts": "EGM briefs, drafts and review reports are written to the run's artifacts/egm/ directory. An approved spec reaches the client repository (docs/designs/) only through an approved implementation or publication write.",
+    "_evidence": "A Goldfish review is fresh-context document review by the same model family. It surfaces assumptions and gaps; it is not independent verification, a passing test or proof about a live system. For a stronger check, hand the draft to a review identity on a different provider."
   }
 }

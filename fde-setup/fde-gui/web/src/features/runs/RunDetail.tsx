@@ -7,6 +7,7 @@ import { announceChange } from '../../lib/changes'
 import type { EventPage, FileListResponse, RunStatus } from '../../lib/types'
 import { AttachmentUpload } from '../../components/AttachmentUpload'
 import { SessionPanel } from './SessionPanel'
+import { CodeGraphPanel } from './CodeGraphPanel'
 import { RoutingMatrix } from './RoutingMatrix'
 import { FileBrowser } from '../../components/FileBrowser'
 import { ErrorState, Loading, Warnings } from '../../components/States'
@@ -154,7 +155,10 @@ export function RunDetail({ runId }: { runId: string }): JSX.Element {
       <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`} tabIndex={-1}>
         {tab === 'overview' ? <Overview run={run} /> : null}
         {tab === 'session' ? (
-          <SessionPanel run={run} autoStart={autoStart} onRunChanged={status.reload} />
+          <>
+            <SessionPanel run={run} autoStart={autoStart} onRunChanged={status.reload} />
+            <CodeGraphPanel runId={run.runId} />
+          </>
         ) : null}
         {tab === 'routing' ? <RoutingMatrix run={run} /> : null}
         {tab === 'inputs' ? (

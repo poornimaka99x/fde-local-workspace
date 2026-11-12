@@ -378,6 +378,34 @@ describe('safe mutations', () => {
     expect(harness.calls()).toHaveLength(2)
   })
 
+  it('reads and starts a run\'s code graph build through the controller only', async () => {
+    const graph = {
+      schemaVersion: 1, runId: RUN, workingDir: '/srv/diy', installed: true,
+      setup: 'uv tool install "graphifyy[mcp]==0.9.105"',
+      graph: { exists: false }, build: { state: 'running' },
+      connector: { state: 'available', reason: null },
+    }
+    harness.fixture(`graph-${RUN}`, graph)
+    const read = await harness.app.inject({
+      method: 'GET', url: `/api/runs/${RUN}/graph`, headers: authed(harness.token),
+    })
+    expect(read.statusCode).toBe(200)
+    expect(read.json().build.state).toBe('running')
+    const build = await harness.app.inject({
+      method: 'POST', url: `/api/runs/${RUN}/graph/build`, headers: mutating(harness.token), payload: {},
+    })
+    expect(build.statusCode).toBe(200)
+    expect(harness.calls()).toEqual([
+      ['graph', RUN, '--json'],
+      ['graph', RUN, '--build', '--json'],
+    ])
+    const traversal = await harness.app.inject({
+      method: 'POST', url: '/api/runs/..%2Fetc/graph/build', headers: mutating(harness.token), payload: {},
+    })
+    expect(traversal.statusCode).toBe(400)
+    expect(harness.calls()).toHaveLength(2)
+  })
+
   it('treats a requirement that starts with a dash as text, not a flag', async () => {
     const response = await post('/api/runs', {
       requirement: '--dangerously-do-something',

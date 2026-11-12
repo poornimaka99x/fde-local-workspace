@@ -181,6 +181,32 @@ class Migration(unittest.TestCase):
         self.assertEqual(server["env"]["PROJECTATLAS_NO_TELEMETRY"], "1")
         self.assertEqual(server["mutationApproval"]["gate"], "implementation-write")
 
+    def test_graphify_exposes_graph_queries_but_withholds_github_pr_tools(self):
+        catalog = mcp.Catalog.load(CATALOG)
+        server = catalog.get("graphify")
+        offered = [
+            "query_graph", "get_node", "get_neighbors", "get_community",
+            "god_nodes", "graph_stats", "shortest_path",
+            "list_prs", "get_pr_impact", "triage_prs",
+        ]
+        health = {"graphify": {
+            "initialize": 200, "authenticated": True, "outcome": "ok",
+            "tools": [{"name": name} for name in offered],
+        }}
+        allowed = mcp.enforceable_tools(
+            "graphify", server, {"values": {}, "tools": {}}, health)
+        self.assertEqual(allowed, sorted(offered[:7]))
+        permissions = mcp.render_claude_permissions(
+            {"graphify": server}, health=health)["permissions"]
+        self.assertEqual(permissions["deny"], ["mcp__graphify"])
+        self.assertIn("mcp__graphify__query_graph", permissions["allow"])
+        self.assertNotIn("mcp__graphify__get_pr_impact", permissions["allow"])
+        self.assertEqual(server["package"]["version"], "0.9.105")
+        self.assertEqual(server["env"]["GRAPHIFY_BACKEND"], "none")
+        self.assertEqual(server["env"]["GRAPHIFY_QUERY_LOG_DISABLE"], "1")
+        self.assertEqual(server["mutationApproval"]["gate"], "denied")
+        self.assertIn("graphify", catalog.doc["profiles"]["coding"]["servers"])
+
     def test_rea_exposes_static_evidence_but_withholds_runtime_and_device_actions(self):
         catalog = mcp.Catalog.load(CATALOG)
         server = catalog.get("rea")

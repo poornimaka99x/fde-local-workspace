@@ -105,7 +105,7 @@ class InstallScriptTest(unittest.TestCase):
     def test_a_fresh_install_registers_every_shipped_plugin(self):
         self.run_install("work", with_claude=True)
         calls = (self.home / "claude-calls.log").read_text()
-        for plugin in ("addy-agent-skills", "archify", "code-simplifier", "evo",
+        for plugin in ("addy-agent-skills", "archify", "code-simplifier", "egm", "evo",
                        "fde-core", "fde-user", "ponytail", "rea",
                        "security-guidance"):
             self.assertIn(f"plugin install {plugin}@fde-toolkit", calls)
@@ -129,7 +129,7 @@ class InstallScriptTest(unittest.TestCase):
         self.run_install("--update", "--yes", "work", with_claude=True)
         calls = (self.home / "claude-calls.log").read_text()
         self.assertIn("plugin marketplace update fde-toolkit", calls)
-        for plugin in ("addy-agent-skills", "archify", "code-simplifier", "evo",
+        for plugin in ("addy-agent-skills", "archify", "code-simplifier", "egm", "evo",
                        "fde-core", "fde-user", "ponytail", "rea",
                        "security-guidance"):
             self.assertIn(f"plugin update {plugin}@fde-toolkit", calls)

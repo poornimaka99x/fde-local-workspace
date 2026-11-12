@@ -235,6 +235,7 @@ CONFIRM=(
   # one with `fde plugins update`, and replacing it silently would move a
   # supply-chain pin behind your back. `fde plugins verify` re-checks each tree.
   "fde-toolkit/plugins/code-simplifier/*"
+  "fde-toolkit/plugins/egm/*"
   "fde-toolkit/plugins/addy-agent-skills/*"
   "fde-toolkit/plugins/ponytail/*"
   "fde-toolkit/plugins/security-guidance/*"

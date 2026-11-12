@@ -195,6 +195,28 @@ only navigation and diagnostic tools. Start once with a compact
 exact slice. Refresh a stale index with `projectatlas watch --once` only inside
 an approved implementation task.
 
+### Optional — code knowledge graph with Graphify
+
+Graphify answers cross-file structure questions from a prebuilt graph. FDE pins
+`graphifyy` 0.9.105 and never installs it or builds the graph:
+
+```bash
+uv tool install "graphifyy[mcp]==0.9.105"
+cd /path/to/engagement-repository
+GRAPHIFY_BACKEND=none graphify update .   # repository write: use implementation approval
+fde mcp verify graphify
+```
+
+Run FDE from that repository root, because the server reads
+`graphify-out/graph.json` relative to its working directory. Ordinary runs get
+the graph query tools only. The GitHub PR tools are denied. Rebuild a stale
+graph with `GRAPHIFY_BACKEND=none graphify update .` only inside an approved
+implementation task.
+
+From the console, the run's **Session** tab has a **Build graph** button that
+does the same build for the run's working folder (`fde graph <run-id> --build`
+in a terminal). `fde graph <run-id>` shows the graph and connector state.
+
 ---
 
 ## Phase 2 — Atlassian (30 min)
@@ -551,10 +573,13 @@ fde routing outcome <run-id> --task-id solutioning-1 --status fail \
 fde routing attempts <run-id>          # every attempt, and what each cost
 ```
 
-There are four classifications — `transient-provider`, `invalid-contract`,
-`failed-validation`, `failed-checkpoint` — and none of them is "the answer was
-not what I wanted". A transient provider failure buys one retry at the same
-model; anything else climbs one rung of the frozen ladder. When the approved
+There are five classifications — `transient-provider`, `invalid-contract`,
+`failed-validation`, `failed-checkpoint`, `blocked-environment` — and none of
+them is "the answer was not what I wanted". A transient provider failure buys one
+retry at the same model. `blocked-environment` (a missing context folder, a
+refused read, a tool not granted) always retries at the same model, because a
+bigger model hits the same wall: fix the environment first. Anything else climbs
+one rung of the frozen ladder. When the approved
 retry count, the escalation ceiling or the cost ceiling is reached, the
 controller stops and tells you, rather than spending past what you approved.
 Every attempt keeps its own artifact, so the cheap attempt that failed is still

@@ -80,6 +80,13 @@ Six tabs:
 - **Overview** — the plan as a stage timeline, the roles with the identity
   holding each, and the raw manifest behind a disclosure.
 - **Session** — whether this run can be resumed, and the terminal if it can.
+  Below the terminal, **Code graph (Graphify)** shows whether the working
+  folder has a graph and whether the graphify connector reaches this run.
+  **Build graph** starts a code-only build in the background (no LLM, nothing
+  leaves the machine) and writes `graphify-out/` into the working folder. Only
+  the operator can start one; an agent session can read the status but not
+  build. Start or restart the session after a build so its agents get the
+  connector.
 - **Inputs** — attachments with their size and SHA-256, and the input files.
 - **Artifacts** — what the plan expects, what exists, and a file browser with
   previews.
