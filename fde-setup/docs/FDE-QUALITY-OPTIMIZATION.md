@@ -88,6 +88,50 @@ identical isolated fixtures before claiming an improvement. Keep the prompt,
 inputs, outputs, versions and adjudication alongside each result. Feed findings
 into `fde routing report`; policy updates remain reviewed decisions.
 
+## Skill checks (SkillEvaluator)
+
+`fde skills eval` runs NVIDIA SkillEvaluator's keyless Tier 1 checks over
+skill folders: a quality score (default minimum 70) plus secret, PII, code
+risk, dependency and Unicode smuggling scans. FDE pins upstream
+`v0.8.0` (`8149356e`) and fetches it with `uvx` from that exact commit,
+not from the unrelated `skillevaluator` placeholder on PyPI. The first run
+downloads the tool and its pinned scanners. After that, the uv cache serves them.
+
+```bash
+fde skills eval                         # every installed plugin
+fde skills eval --plugin fde-core       # one plugin
+fde skills eval ./path/to/skill --json  # any folder holding SKILL.md
+fde skills eval --strict                # exit 1 on security findings/incomplete scans (CI)
+fde plugins add <source> --skill-eval   # also check an import before activation
+```
+
+Rules:
+
+- **Keyless.** `--no-llm` is always passed. Model-provider credentials
+  (`NVIDIA_*`, `OPENAI_*`, `ANTHROPIC_*`, `SKILL_EVAL_*`, `SKILLSPECTOR_*`, …)
+  are removed from the child environment, so no skill text goes to a model.
+- **Advisory.** Results are reported and, for imports, recorded in the plugin
+  lock as `skillEvaluation`. They never refuse, approve or activate anything.
+  An evaluator that is missing is recorded as `unavailable`. The one exception:
+  if the staged tree changes while it is scanned, the import stops, because
+  the tree would no longer be the one that was inspected.
+- **Security states.** `clean`, `findings` (critical/high from a security
+  validator), `partial-references` (the scan completed, but SkillSpector could
+  not open a path the skill mentions, often a repository doc), and
+  `incomplete` (a scanner did not finish). `incomplete` is never reported as
+  clean.
+- **Governance is separate.** Upstream fails skills on NVIDIA catalogue rules
+  (missing author, required section names). FDE counts these as
+  `governanceFindings`. They do not affect the security state.
+
+Reports go to `~/.claude-shared/skill-evals/` (or `--out`): the upstream
+`skillevaluator-tier1.json` per skill and FDE's `fde-skill-eval.json` summary.
+A clean result covers static checks of the skill text only. It does not show
+how an agent behaves or that a client enforces a permission. Tiers 2–3
+(duplicate detection, live agent runs) are not wired in. They need a model
+provider and, for Tier 3, Docker.
+Set `FDE_SKILLEVALUATOR_CMD` to use a local checkout instead of the pin.
+
 ## Promotion
 
 1. Run the configuration audit and affected regression tests in a throwaway install.

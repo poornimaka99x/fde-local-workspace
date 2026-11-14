@@ -20,6 +20,11 @@ a supply chain you cannot name is not one you can audit.
 Activation is atomic and reversible: the previous version is kept, and rollback
 puts it back without going near the network.
 
+With `skill_eval=True` the staged tree is also read by NVIDIA SkillEvaluator's
+keyless Tier 1 checks (see fde_skill_eval) before activation. That runs the
+pinned scanner over the files, not the plugin. Its result is advisory: it is
+recorded in the summary and the lock and never refuses or approves an import.
+
 Python 3, standard library only.
 """
 from __future__ import annotations
@@ -36,6 +41,7 @@ import subprocess
 import tempfile
 
 import fde_capabilities as cap
+import fde_skill_eval as skill_eval
 
 SCHEMA_VERSION = cap.SCHEMA_VERSION
 
@@ -565,8 +571,9 @@ def activate(shared, name, staged, lock):
             "superseded": str(superseded) if superseded else None}
 
 
-def build_lock(report, origin, *, name, imported_paths, accepted, review_note=None):
-    return {
+def build_lock(report, origin, *, name, imported_paths, accepted, review_note=None,
+               skill_evaluation=None):
+    lock = {
         "schemaVersion": SCHEMA_VERSION,
         "name": name,
         "type": origin.get("type"),
@@ -595,11 +602,15 @@ def build_lock(report, origin, *, name, imported_paths, accepted, review_note=No
         "validationStatus": "valid",
         "reviewNote": review_note,
     }
+    if skill_evaluation is not None:
+        lock["skillEvaluation"] = skill_evaluation
+    return lock
 
 
 def import_plugin(shared, source, *, name=None, commit=None, ref=None, subdirectory=None,
                   include=None, accept_hooks=False, accept_executables=False,
-                  expect_namespace=None, review_note=None, url=None, dry_run=False):
+                  expect_namespace=None, review_note=None, url=None, dry_run=False,
+                  skill_eval=False):
     """The whole door, in order. Returns what happened, or raises with why not."""
     shared = pathlib.Path(shared)
     with tempfile.TemporaryDirectory(prefix="fde-plugin-import-") as workdir:
@@ -630,16 +641,47 @@ def import_plugin(shared, source, *, name=None, commit=None, ref=None, subdirect
             raise ImportError_("import-refused",
                                f"{len(problems)} problem(s) stop this plugin being imported.",
                                detail="; ".join(problem["message"] for problem in problems))
+        evaluation = None
+        if skill_eval:
+            summary["skillEvaluation"], evaluation = _advisory_skill_eval(
+                shared, plugin, staged, report["treeSha256"])
         if dry_run:
             summary["dryRun"] = True
             return summary
         lock = build_lock(report, origin, name=plugin, imported_paths=imported_paths,
                           accepted={"hooks": bool(accept_hooks and report["hooks"]),
                                     "executables": bool(accept_executables and report["executables"])},
-                          review_note=review_note)
+                          review_note=review_note, skill_evaluation=evaluation)
         summary.update(activate(shared, plugin, staged, lock))
         summary["lock"] = cap.plugin_lock_path(cap.plugins_root(shared) / plugin).as_posix()
     return summary
+
+
+def _advisory_skill_eval(shared, plugin, staged, tree_sha256):
+    """Run SkillEvaluator over the staged tree. Never raises for a finding.
+
+    Returns (full summary for the operator, compact record for the lock). A
+    tool that cannot run is reported as unavailable. A scanner that CHANGED
+    the staged tree is the one thing that stops the import: what would be
+    activated is then no longer what was inspected.
+    """
+    stamp = _dt.datetime.now(_dt.timezone.utc).strftime("%Y%m%d%H%M%S")
+    out_root = shared / "skill-evals" / "plugins" / plugin / stamp
+    try:
+        full = skill_eval.evaluate([staged], out_root, base=staged)
+    except skill_eval.SkillEvalError as exc:
+        record = {"advisory": True, "state": "unavailable", "code": exc.code,
+                  "message": exc.message, "detail": exc.detail, "evaluatedAt": _now()}
+        return record, record
+    if inspect_tree(staged)["treeSha256"] != tree_sha256:
+        raise ImportError_("tree-changed-during-skill-eval",
+                           "The staged plugin changed while SkillEvaluator read it.",
+                           detail="Nothing was activated. Re-run without --skill-eval and report this.")
+    full["state"] = "evaluated"
+    record = skill_eval.lock_record(full)
+    record["state"] = "evaluated"
+    record["outputDir"] = full["outputDir"]
+    return full, record
 
 
 # -------------------------------------------------------- verify / rollback --

@@ -11,13 +11,17 @@ Two invariants, the same two the library keeps:
 
   Opening this page starts nothing. Every command here reads files. None of
   them executes a hook, a script or an MCP server, and none contacts an
-  external service.
+  external service. The one explicit exception is `fde skills eval` (and
+  `fde plugins add/update --skill-eval`): the operator asks for it by name, it
+  runs the pinned SkillEvaluator scanner over skill files, and the first run
+  downloads that tool. It never runs plugin code and its result is advisory.
 
   Nothing fails open. A malformed policy at any layer is an error with a code
   and a sentence, never a quiet fallback to a permissive default.
 """
 from __future__ import annotations
 
+import datetime
 import functools
 import json
 import pathlib
@@ -28,6 +32,7 @@ import fde_mcp
 import fde_plugin_import as imports
 import fde_provenance
 import fde_quality_workflows as quality
+import fde_skill_eval as skill_eval
 
 # The controller sets this. It is the only thing that knows how to turn a run id
 # into a directory safely — a run id is a name, never a path — so the command
@@ -552,7 +557,7 @@ def _import(args, *, expect_existing):
         subdirectory=args.subdirectory, include=args.include or None,
         accept_hooks=args.accept_hooks, accept_executables=args.accept_executables, url=args.url,
         expect_namespace=name if name in cap.PINNED_NAMESPACES else None,
-        review_note=args.note, dry_run=args.dry_run)
+        review_note=args.note, dry_run=args.dry_run, skill_eval=args.skill_eval)
     if args.json:
         return _emit(summary)
     verb = "would import" if args.dry_run else "imported"
@@ -569,8 +574,81 @@ def _import(args, *, expect_existing):
     for dependency in summary["dependencies"]:
         if dependency.get("state") == "missing":
             print(f"  MISSING     {dependency['name']} is not on PATH")
+    evaluation = summary.get("skillEvaluation")
+    if evaluation:
+        if evaluation.get("state") == "evaluated":
+            print("  skill eval  advisory — SkillEvaluator Tier 1, keyless")
+            _skill_eval_rows(evaluation["skills"], indent="    ")
+            print(f"    reports   {evaluation['outputDir']}")
+        else:
+            print(f"  skill eval  {evaluation.get('state')}: {evaluation.get('message')}")
     print()
     return 0
+
+
+# --------------------------------------------------------------- skills --
+
+def _skill_eval_rows(skills, indent="  "):
+    if not skills:
+        print(f"{indent}(no SKILL.md found)")
+        return
+    width = min(max(len(entry["name"]) for entry in skills), 60)
+    for entry in skills:
+        if entry["state"] != "evaluated":
+            print(f"{indent}{entry['name']:<{width}}  ERROR  {entry.get('message')}")
+            continue
+        score = "  –  " if entry.get("score") is None else f"{entry['score']:5.1f}"
+        flag = {"clean": "security clean", "findings": "SECURITY FINDINGS",
+                "partial-references": "security partial (unresolved path mentions)",
+                "incomplete": "security INCOMPLETE"}[entry["security"]]
+        low = "" if entry.get("meetsMinScore") is not False else "  below min score"
+        print(f"{indent}{entry['name']:<{width}}  {score} {entry.get('grade') or ' '}  {flag}{low}")
+        for finding in entry.get("securityFindings", [])[:5]:
+            where = finding.get("file") or ""
+            print(f"{indent}  {finding['severity']:<8} {finding['validator']}: {finding['message']}  {where}")
+        if entry["security"] in ("incomplete", "findings") and entry.get("incompleteScans"):
+            print(f"{indent}  incomplete: {', '.join(entry['incompleteScans'])}"
+                  f"  ({', '.join(entry.get('incompleteReasons') or ['unknown'])})")
+
+
+@command
+def cmd_skills_eval(args):
+    shared = _shared()
+    paths = list(args.paths or [])
+    root = cap.plugins_root(shared)
+    for name in args.plugin or []:
+        if not cap.PLUGIN_RE.match(name) or not (root / name).is_dir():
+            raise cap.CapabilityError("unknown-plugin", f"No plugin named {name!r} is installed.",
+                                      detail="see: fde plugins list")
+        paths.append(str(root / name))
+    if not paths:
+        paths = [str(root)]
+    if args.out:
+        out = pathlib.Path(args.out)
+    else:
+        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        out = shared / "skill-evals" / stamp
+    try:
+        summary = skill_eval.evaluate(paths, out, base=paths[0] if len(paths) == 1 else None,
+                                      min_score=args.min_score, timeout=args.timeout)
+    except skill_eval.SkillEvalError as exc:
+        raise cap.CapabilityError(exc.code, exc.message, detail=exc.detail) from exc
+    attention = skill_eval.needs_attention(summary)
+    if args.json:
+        _emit(summary)
+    else:
+        totals = summary["totals"]
+        tool = summary["tool"]
+        print(f"\nSkillEvaluator {tool['tag']} ({tool['source']}), Tier 1 keyless — advisory\n")
+        _skill_eval_rows(summary["skills"])
+        print(f"\n  {totals['evaluated']}/{totals['skills']} evaluated · "
+              f"{totals['securityFindings']} with security findings · "
+              f"{totals['securityIncomplete']} incomplete · "
+              f"{totals['securityPartialReferences']} partial (path mentions) · "
+              f"{totals['belowMinScore']} below {summary['minScore']} · {totals['errors']} errors")
+        print(f"  reports  {summary['outputDir']}")
+        print(f"  {summary['boundary']}\n")
+    return 1 if (args.strict and attention) else 0
 
 
 @command
@@ -810,6 +888,8 @@ def register(sub):
                        help="you have read the executable files this plugin ships")
         c.add_argument("--note", help="what your review of this import found")
         c.add_argument("--dry-run", action="store_true", help="report, install nothing")
+        c.add_argument("--skill-eval", action="store_true",
+                       help="also run SkillEvaluator's keyless Tier 1 checks; advisory, never blocks")
         c.add_argument("--json", action="store_true")
         c.set_defaults(fn=handler)
 
@@ -828,6 +908,21 @@ def register(sub):
     c.add_argument("name")
     c.add_argument("--json", action="store_true")
     c.set_defaults(fn=cmd_plugins_remove)
+
+    s = sub.add_parser("skills", help="advisory skill checks (NVIDIA SkillEvaluator, keyless)")
+    ssub = s.add_subparsers(dest="skills_command", required=True)
+    c = ssub.add_parser("eval", help="score skills and scan them for secrets/PII/risky code; advisory")
+    c.add_argument("paths", nargs="*", help="skill folders or trees holding SKILL.md files "
+                                            "(default: every installed plugin)")
+    c.add_argument("--plugin", action="append", metavar="NAME", help="an installed plugin; repeatable")
+    c.add_argument("--min-score", type=int, default=skill_eval.DEFAULT_MIN_SCORE)
+    c.add_argument("--timeout", type=int, default=skill_eval.DEFAULT_TIMEOUT_SECONDS,
+                   help="seconds per skill")
+    c.add_argument("--out", help="report directory (default: ~/.claude-shared/skill-evals/<time>)")
+    c.add_argument("--strict", action="store_true",
+                   help="exit 1 on security findings, incomplete scans or errors (for CI)")
+    c.add_argument("--json", action="store_true")
+    c.set_defaults(fn=cmd_skills_eval)
 
     s = sub.add_parser("workflows", help="the installed workflow configurations")
     s.add_argument("--json", action="store_true")
