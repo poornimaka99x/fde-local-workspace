@@ -163,6 +163,7 @@ SECRET_LITERAL_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bgh[opsu]_[A-Za-z0-9_]{30,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"\bpk-lf-[0-9a-f-]{8,}\b"),
     re.compile(r"\bsk-lf-[0-9a-f-]{8,}\b"),
@@ -181,6 +182,7 @@ REDACTIONS = (
     (re.compile(r"\bpk-lf-[0-9a-fA-F-]{6,}\b"), "[redacted]"),
     (re.compile(r"\bsk-lf-[0-9a-fA-F-]{6,}\b"), "[redacted]"),
     (re.compile(r"\bgh[opsu]_[A-Za-z0-9_]{20,}\b"), "[redacted]"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}\b"), "[redacted]"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"), "[redacted]"),
     (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "[redacted]"),
     (re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key)(\s*[=:]\s*)\S+"),
@@ -1161,6 +1163,26 @@ def save_health(servers, path=None):
 
 # ------------------------------------------------------------ effective sets --
 
+# Why a server is outside a run's effective set, as fixed text, so a caller can
+# tell the operator WHERE to fix it without parsing prose.
+NO_ROLE_REASON = "no role in this run holds this connector"
+NO_STAGE_REASON = "no approved stage in this plan uses it"
+
+
+def refusal_fix(reason):
+    """Where an operator fixes a refusal: 'roles', 'plan', 'profile' or 'mcp'.
+
+    Roles and stages belong to the run; only readiness belongs to the server's
+    own configuration, so sending every refusal to the MCP page is wrong."""
+    if reason == NO_ROLE_REASON:
+        return "roles"
+    if reason == NO_STAGE_REASON:
+        return "plan"
+    if isinstance(reason, str) and reason.startswith("outside the '"):
+        return "profile"
+    return "mcp"
+
+
 def effective_servers(catalog, *, roles=(), stages=(), profile=None, targets=(),
                       user_doc=None, health=None, secrets_dir=None,
                       selected=None, include_global=True):
@@ -1186,13 +1208,13 @@ def effective_servers(catalog, *, roles=(), stages=(), profile=None, targets=(),
         server_global = {t for t in server["targets"] if t in GLOBAL_TARGETS}
         if server_roles:
             if not (roles & server_roles):
-                rejected[name] = (BLOCKED, "no role in this run holds this connector")
+                rejected[name] = (BLOCKED, NO_ROLE_REASON)
                 continue
         elif not include_global or (targets and not (targets & server_global)):
             rejected[name] = (BLOCKED, "not targeted at this client")
             continue
         if server["stages"] and stages and not (stages & set(server["stages"])):
-            rejected[name] = (BLOCKED, "no approved stage in this plan uses it")
+            rejected[name] = (BLOCKED, NO_STAGE_REASON)
             continue
         if profile is not None and server["profiles"] and profile not in server["profiles"]:
             rejected[name] = (BLOCKED, f"outside the '{profile}' profile")
@@ -1854,7 +1876,8 @@ def minimum_scopes(server):
 
 __all__ = [
     "SCOPES", "READ_ONLY_SCOPES", "scope_of_tool", "scope_map", "discovered_tools",
-    "tools_for_scopes", "minimum_scopes",
+    "tools_for_scopes", "minimum_scopes", "NO_ROLE_REASON", "NO_STAGE_REASON",
+    "refusal_fix",
     "SCHEMA_VERSION", "SUPPORTED_SCHEMA_VERSIONS", "GLOBAL_TARGETS", "TRANSPORTS",
     "AUTH_MODES", "MUTATION_CLASSES", "READ_ONLY_POLICIES", "LIFECYCLE_STATES",
     "UNAVAILABLE", "NOT_CONFIGURED", "AUTHENTICATION_REQUIRED", "READY", "ACTIVE",

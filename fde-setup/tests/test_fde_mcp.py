@@ -585,6 +585,82 @@ class MutationProtection(unittest.TestCase):
         self.assertTrue(any("must say which approval" in p for p in problems), problems)
 
 
+class RefusalFix(unittest.TestCase):
+    """A refusal names where it is fixed: the run, or the server's configuration."""
+
+    def test_role_and_stage_refusals_point_at_the_run(self):
+        self.assertEqual(mcp.refusal_fix(mcp.NO_ROLE_REASON), "roles")
+        self.assertEqual(mcp.refusal_fix(mcp.NO_STAGE_REASON), "plan")
+        self.assertEqual(mcp.refusal_fix("outside the 'data' profile"), "profile")
+        self.assertEqual(mcp.refusal_fix("missing on this machine: graphify-mcp"), "mcp")
+
+    def test_effective_servers_uses_the_fixed_role_reason(self):
+        catalog = mcp.Catalog.load(CATALOG)
+        _chosen, rejected = mcp.effective_servers(
+            catalog, roles=["presentation"], stages=["research"], user_doc={},
+            health={}, selected={"graphify"})
+        self.assertEqual(rejected["graphify"], (mcp.BLOCKED, mcp.NO_ROLE_REASON))
+
+
+class GitHub(unittest.TestCase):
+    """The official GitHub MCP server: local, read-only by flag, PAT as a secret."""
+
+    def setUp(self):
+        self.catalog = mcp.Catalog.load(CATALOG)
+        self.server = self.catalog.get("github")
+
+    def test_it_is_run_scoped_and_in_the_coding_and_delivery_profiles(self):
+        self.assertFalse(set(self.server["targets"]) & set(mcp.GLOBAL_TARGETS))
+        self.assertIn("role:prReview", self.server["targets"])
+        self.assertIn("github", self.catalog.doc["profiles"]["coding"]["servers"])
+        self.assertIn("github", self.catalog.doc["profiles"]["client-delivery"]["servers"])
+
+    def test_it_starts_read_only_with_pinned_toolsets(self):
+        view = mcp.client_view("github", self.server, "claude",
+                               settings={"values": {}, "tools": {}})
+        self.assertEqual(view["args"], ["stdio", "--read-only"])
+        self.assertEqual(view["env"]["GITHUB_TOOLSETS"],
+                         "context,repos,issues,pull_requests")
+        self.assertEqual(view["env"]["GITHUB_PERSONAL_ACCESS_TOKEN"],
+                         "${GITHUB_PERSONAL_ACCESS_TOKEN}")
+        self.assertIsNone(mcp.enforceable_tools(
+            "github", self.server, {"values": {}, "tools": {}}, {}))
+
+    def test_only_a_github_publication_approval_drops_read_only(self):
+        self.assertEqual(mcp.mutation_targets(self.server), ["github"])
+        view = mcp.client_view("github", self.server, "claude",
+                               settings={"values": {"host": "https://ghe.example"},
+                                         "tools": {}},
+                               approved_mutation=True)
+        self.assertNotIn("--read-only", view["args"])
+        self.assertIn("https://ghe.example", view["args"])
+
+    def test_the_token_is_a_secret_and_required(self):
+        fields = {f["name"]: f for f in mcp.secret_fields(self.server)}
+        self.assertEqual(fields["token"]["envVar"], "GITHUB_PERSONAL_ACCESS_TOKEN")
+        self.assertTrue(fields["token"]["required"])
+        self.assertEqual(self.server["package"]["version"], "1.11.0")
+
+    def test_github_tools_have_explicit_scopes(self):
+        cases = {
+            "get_file_contents": "read", "list_workflow_runs": "read",
+            "pull_request_read": "read", "search_code": "search",
+            "create_pull_request": "create", "push_files": "create",
+            "merge_pull_request": "update", "issue_write": "update",
+            "run_workflow": "update", "delete_file": "delete",
+        }
+        for tool, scope in cases.items():
+            self.assertEqual(mcp.scope_of_tool(tool, self.server), scope, tool)
+
+    def test_fine_grained_tokens_are_rejected_and_redacted(self):
+        token = "github_pat_" + "A1b2C3d4E5" * 5
+        problems = mcp.validate(mcp.migrate(catalogue({"x": http_server(
+            note=f"use {token}")})))
+        self.assertTrue(any("literal credential" in p for p in problems), problems)
+        self.assertNotIn(token, mcp.redact(f"token {token}"))
+        self.assertNotIn(token, mcp.redact(f"value {token}"))
+
+
 class Microsoft365(unittest.TestCase):
     """Official Microsoft 365 endpoints are OAuth, tenant and run scoped."""
 

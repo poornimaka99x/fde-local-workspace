@@ -5537,10 +5537,18 @@ def _graph_connector(run):
     catalog, _user, _health, chosen, refused = run_mcp_effective(run)
     if catalog is None or "graphify" not in catalog.servers:
         return {"state": "not-in-catalogue", "reason": "this installation has no graphify entry"}
+    server = catalog.servers["graphify"]
+    eligible = {
+        "eligibleRoles": sorted(t.split(":", 1)[1] for t in server["targets"]
+                                if t.startswith("role:")),
+        "eligibleStages": list(server["stages"]),
+        "eligibleProfiles": list(server["profiles"]),
+    }
     if "graphify" in chosen:
-        return {"state": "available", "reason": None}
+        return {"state": "available", "reason": None, "fix": None, **eligible}
     state, reason = refused.get("graphify", ("not-selected", "not part of this run's effective set"))
-    return {"state": str(state), "reason": str(reason)}
+    return {"state": str(state), "reason": str(reason),
+            "fix": fde_mcp.refusal_fix(reason), **eligible}
 
 
 def cmd_graph(args):
@@ -7828,6 +7836,7 @@ SECRET_PATTERNS = [
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bgh[opsu]_[A-Za-z0-9_]{30,}\b"),
+    re.compile(r"\bgithub_pat_[A-Za-z0-9_]{30,}\b"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"(?i)\b(?:api[_-]?key|access[_-]?token|password|secret)\b\s*[:=]\s*['\"][^'\"]{8,}['\"]"),
 ]

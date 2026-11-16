@@ -55,4 +55,29 @@ describe('run code graph', () => {
     expect(screen.getByRole('link', { name: /Enable and verify it under MCP servers/ }))
       .toHaveAttribute('href', '/configuration?tab=mcp')
   })
+
+  it('sends a role refusal to the run, not to the MCP servers page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(graph({
+      graph: { exists: true, nodes: 10, edges: 20, communities: 2, builtAt: '2026-11-14T03:00:00Z' },
+      connector: {
+        state: 'blocked', reason: 'no role in this run holds this connector', fix: 'roles',
+        eligibleRoles: ['implementation', 'research', 'review'],
+        eligibleStages: ['research'], eligibleProfiles: ['coding'],
+      },
+    }))))
+    render(<CodeGraphPanel runId={RUN} />)
+    expect(await screen.findByText(/Assign one of these roles/)).toBeInTheDocument()
+    expect(screen.getByText(/implementation, research, review/)).toBeInTheDocument()
+    expect(screen.getByText(`fde roles ${RUN}`)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /MCP servers/ })).toBeNull()
+    expect(screen.queryByText(/^Agents in this run can query/)).toBeNull()
+    expect(screen.getByText(/Once the read-only graphify connector reaches this run/)).toBeInTheDocument()
+  })
+
+  it('says agents can query the graph only when the connector is available', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response(graph())))
+    render(<CodeGraphPanel runId={RUN} />)
+    expect(await screen.findByText(/Agents in this run can query a graph/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /MCP servers/ })).toBeNull()
+  })
 })

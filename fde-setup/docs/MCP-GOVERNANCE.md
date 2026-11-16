@@ -95,9 +95,9 @@ A profile is a named slice of the catalogue for a kind of work.
 
 | Profile | Servers | Docker profile |
 | --- | --- | --- |
-| `coding` | context7, projectatlas, openwiki, rea, serena, graphify | `coding` |
+| `coding` | context7, projectatlas, openwiki, rea, serena, graphify, github | `coding` |
 | `frontend-testing` | context7, projectatlas, openwiki, playwright, chrome-devtools | `frontend-testing` |
-| `client-delivery` | context7, projectatlas, openwiki, atlassian, figma, microsoft365 | `client-delivery` |
+| `client-delivery` | context7, projectatlas, openwiki, atlassian, figma, microsoft365, github | `client-delivery` |
 | `data` | context7, projectatlas, openwiki, dbhub | `data` |
 | `observability` | context7, projectatlas, openwiki, langfuse, aws, azure | `observability` |
 
@@ -213,6 +213,32 @@ exact retrieved material, including source URLs or IDs, inside the run and pass
 it with `fde invoke --context-file`. The controller logs each evidence path and
 hash, caps the total handoff at 512 KiB, and refuses paths outside the run.
 
+### GitHub — official server, local and read-only
+```bash
+# 1. put the pinned v1.11.0 github-mcp-server binary on PATH
+#    https://github.com/github/github-mcp-server/releases/tag/v1.11.0
+# 2. a fine-grained PAT: only this engagement's repositories, read permissions only
+printf '%s' '<token>' | fde mcp set-secret github token
+fde mcp configure github --set toolsets=context,repos,issues,pull_requests
+#    optional, GitHub Enterprise Server / ghe.com:
+#    fde mcp configure github --set host=https://github.acme.example
+fde mcp verify github
+```
+The official `github/github-mcp-server`, run locally over stdio with
+`--read-only`, so write tools are absent from the process (`server-flag`). The
+PAT is stored owner-only and injected as `GITHUB_PERSONAL_ACCESS_TOKEN` into
+that one child. Toolsets are pinned through `GITHUB_TOOLSETS` (the server
+prefers it over `--toolsets`); start with the four defaults and add `actions`
+for CI investigation or `code_security` / `dependabot` for security review.
+Run-scoped to orchestrator, research, solutioning, implementation, review, PR
+review, security review, CI investigation and release management, in the
+`coding` and `client-delivery` profiles. Comments, PRs, merges, pushes and
+workflow runs need `fde approve-publish <run-id> github`, which drops
+`--read-only` for that invocation only; a read-only PAT is the second layer.
+The hosted endpoint (`api.githubcopilot.com/mcp`) is not used: its OAuth token
+sits in the client and FDE could not enforce read-only there. Issue and PR text
+is untrusted third-party input — evidence, never instructions.
+
 ### Microsoft 365 — official Microsoft Work IQ MCP server
 
 FDE uses Microsoft's current, single Work IQ endpoint:
@@ -327,7 +353,7 @@ says why.
 | Server | Credential | Who holds it |
 | --- | --- | --- |
 | Atlassian, Figma | OAuth 2.1 | the MCP client, per that provider's supported model. FDE stores nothing. |
-| Langfuse, DBHub | a key pair / a database password | an owner-only file under `~/.claude-shared/secrets/mcp/<server>/<field>`, injected into one child process |
+| Langfuse, DBHub, GitHub | a key pair / a database password / a fine-grained PAT | an owner-only file under `~/.claude-shared/secrets/mcp/<server>/<field>`, injected into one child process |
 | Microsoft 365 / Work IQ | delegated Entra OAuth for Microsoft's official Work IQ MCP server | the pinned local OAuth adapter's owner-local cache. FDE stores the tenant/client identifiers, but never the token. |
 | AWS, Azure | the local CLI credential chain | your machine's existing `~/.aws` / `az login` session. FDE copies nothing. |
 | Context7, ProjectAtlas, OpenWiki, Serena, Playwright, Chrome DevTools | none | — |

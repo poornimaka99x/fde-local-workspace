@@ -24,7 +24,37 @@ export interface RunGraph {
     error?: string | null
     logTail?: string | null
   }
-  connector: { state: string; reason: string | null }
+  connector: {
+    state: string
+    reason: string | null
+    /** Where the refusal is fixed. Absent from older controllers: treat as 'mcp'. */
+    fix?: 'roles' | 'plan' | 'profile' | 'mcp' | null
+    eligibleRoles?: string[]
+    eligibleStages?: string[]
+    eligibleProfiles?: string[]
+  }
+}
+
+/** The one next step for a connector that does not reach this run. */
+function ConnectorFix({ runId, connector }: { runId: string; connector: RunGraph['connector'] }): JSX.Element | null {
+  if (connector.state === 'available') return null
+  const list = (items?: string[]): string => (items ?? []).join(', ')
+  switch (connector.fix) {
+    case 'roles':
+      return <p className="muted">
+        Assign one of these roles in the orchestrator conversation below, or with{' '}
+        <code>fde roles {runId}</code>: {list(connector.eligibleRoles)}.
+      </p>
+    case 'plan':
+      return <p className="muted">
+        Add one of these stages to the plan in the orchestrator conversation below, or with{' '}
+        <code>fde plan {runId} --add &lt;stage&gt;</code>: {list(connector.eligibleStages)}.
+      </p>
+    case 'profile':
+      return <p className="muted">Use a profile that includes graphify: {list(connector.eligibleProfiles)}.</p>
+    default:
+      return <p><Link to="/configuration?tab=mcp">Enable and verify it under MCP servers</Link></p>
+  }
 }
 
 /**
@@ -59,8 +89,10 @@ export function CodeGraphPanel({ runId }: { runId: string }): JSX.Element {
       {status.error ? <ErrorState error={status.error} onRetry={status.reload} /> : null}
       {data === null ? (status.error ? null : <p className="muted">Reading the code graph…</p>) : <>
         <p className="muted" style={{ marginTop: 0 }}>
-          Agents in this run can query a graph of the working folder's code through the read-only
-          graphify connector. Building is code-only: no LLM is called and nothing leaves this machine.
+          {data.connector.state === 'available'
+            ? "Agents in this run can query a graph of the working folder's code through the read-only graphify connector."
+            : "Once the read-only graphify connector reaches this run, its agents can query a graph of the working folder's code."}
+          {' '}Building is code-only: no LLM is called and nothing leaves this machine.
         </p>
         <dl className="kv graph-kv">
           <dt>Working folder</dt><dd className="mono">{data.workingDir ?? 'not set — choose one on the Session tab'}</dd>
@@ -70,7 +102,7 @@ export function CodeGraphPanel({ runId }: { runId: string }): JSX.Element {
           <dt>Connector</dt><dd>
             <span className={`badge ${data.connector.state === 'available' ? 'ok' : 'warn'}`}>{data.connector.state}</span>
             {data.connector.reason ? <span className="muted"> {data.connector.reason}</span> : null}
-            {data.connector.state !== 'available' ? <> · <Link to="/configuration?tab=mcp">Enable and verify it under MCP servers</Link></> : null}
+            <ConnectorFix runId={runId} connector={data.connector} />
           </dd>
         </dl>
         {!data.installed ? <div className="banner warn"><strong>Graphify is not installed.</strong>{' '}

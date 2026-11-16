@@ -53,6 +53,10 @@ class TestRunGraph(ProjectTest):
         self.assertEqual(status["build"]["state"], "idle")
         self.assertIn("graphifyy[mcp]==0.9.105", status["setup"])
         self.assertIn("state", status["connector"])
+        connector = status["connector"]
+        self.assertIn("research", connector["eligibleRoles"])
+        if connector["state"] != "available":
+            self.assertIn(connector["fix"], ("roles", "plan", "profile", "mcp"))
 
     def test_operator_build_is_code_only_and_recorded(self):
         self.install_stub()

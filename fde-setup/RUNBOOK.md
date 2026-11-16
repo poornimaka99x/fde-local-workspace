@@ -217,6 +217,22 @@ From the console, the run's **Session** tab has a **Build graph** button that
 does the same build for the run's working folder (`fde graph <run-id> --build`
 in a terminal). `fde graph <run-id>` shows the graph and connector state.
 
+### Optional — GitHub issues, PRs and Actions
+
+For engagements hosted on GitHub. FDE runs the official `github-mcp-server`
+v1.11.0 locally with `--read-only`; it never installs it.
+
+```bash
+# put the v1.11.0 release binary on PATH, then:
+printf '%s' '<fine-grained, read-only PAT>' | fde mcp set-secret github token
+fde mcp configure github --set toolsets=context,repos,issues,pull_requests
+fde mcp verify github
+```
+
+Scope the PAT to this engagement's repositories only. Add `actions` to the
+toolsets for CI investigation. Any write (comment, PR, merge, push, workflow
+run) needs `fde approve-publish <run-id> github`. Details: `docs/MCP-GOVERNANCE.md`.
+
 ---
 
 ## Phase 2 — Atlassian (30 min)
