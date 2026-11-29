@@ -26,6 +26,7 @@ import { registerClaudeRoutes } from './routes/claude'
 import { registerAccountRoutes } from './routes/accounts'
 import { registerConnectionRoutes } from './routes/connections'
 import { registerMcpRoutes } from './routes/mcp'
+import { registerAwsRoutes } from './routes/aws'
 import { registerCapabilityRoutes } from './routes/capabilities'
 import { registerSystemRoutes } from './routes/systems'
 import { registerRetentionRoutes } from './routes/retention'
@@ -146,6 +147,7 @@ export function buildApp(config: GuiConfig, services?: Partial<Services>): Fasti
     registerAccountRoutes(instance, config, resolved)
     registerConnectionRoutes(instance, config, resolved)
     registerMcpRoutes(instance, config, resolved)
+    registerAwsRoutes(instance, config, resolved)
     registerCapabilityRoutes(instance, config, resolved)
   })
 

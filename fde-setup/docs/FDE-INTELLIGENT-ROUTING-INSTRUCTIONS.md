@@ -243,6 +243,21 @@ Extend the combined scoping summary to show a proposed execution matrix with:
 Generate no specialist for work the orchestrator can safely perform without
 loss of quality. Prefer narrow tasks with explicit output contracts.
 
+### Domain specialists
+
+`routing-policy.json` `domainSpecialists` maps a detected domain to a method
+that replaces a stage's usual method. Today there is one: `aws` →
+`aws-cloud-engineer` on solutioning, implementation and deployment. Detection
+(`ROUTING_DOMAIN_PATTERNS`) is word-bounded and reads only the recorded request;
+the assessment's `domains` records the matched terms. The swap changes the
+method only — the role holder, quality floor and budget are unchanged. On
+approval, never on proposal, the entry's `capabilities` (`agent:fde:aws-cloud-engineer`,
+`mcp:fde:aws`, `plugin:user:aws-core`) are written as run-scoped overrides and a
+`routing.domain_capabilities_enabled` event is recorded. A run-level choice the
+operator already made is not overwritten, and `fde config set <id> disabled
+--scope run:<id>` turns any of them off. The AWS server stays `--read-only`;
+mutation still needs `fde approve-publish <run-id> deployment`.
+
 Persist an approved task/routing plan in `<run>/routing.json`. Recommended
 shape:
 

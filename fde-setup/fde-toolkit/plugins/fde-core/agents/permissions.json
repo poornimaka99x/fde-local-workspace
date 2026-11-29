@@ -1,6 +1,10 @@
 {
   "schemaVersion": 1,
   "agents": {
+    "aws-cloud-engineer": {
+      "mode": "inherit",
+      "reason": "Uses the orchestrator tool surface within the approved run, including the run-scoped read-only AWS MCP server; AWS mutation stays behind the deployment approval gate. No additional specialist-level isolation is claimed."
+    },
     "ci-investigator": {
       "mode": "inherit",
       "reason": "Uses the orchestrator tool surface within the approved run; no additional specialist-level isolation is claimed."

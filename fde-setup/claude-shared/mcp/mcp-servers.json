@@ -1014,9 +1014,9 @@
       "startupTimeoutSeconds": 120,
       "clients": {},
       "targets": [
-        "role:solutioning", "role:releaseManagement", "role:observability", "role:research", "role:review"
+        "role:solutioning", "role:implementation", "role:releaseManagement", "role:observability", "role:research", "role:review"
       ],
-      "stages": ["research", "solutioning", "deployment", "observability", "review"],
+      "stages": ["research", "solutioning", "implementation", "deployment", "observability", "review"],
       "profiles": ["observability"],
       "requires": {
         "executables": ["uvx", "aws"],
@@ -1037,7 +1037,7 @@
       "readOnlyPolicy": "server-flag",
       "mutationApproval": { "targets": ["deployment"] },
       "verify": { "method": "tools/list", "timeoutSeconds": 120 },
-      "useWhen": "Cloud architecture questions, inventory and discovery, release evidence and operational investigation on AWS.",
+      "useWhen": "Cloud architecture questions, inventory and discovery, infrastructure-as-code authoring against the real estate, release evidence and operational investigation on AWS. On AWS runs the aws-cloud-engineer specialist is the primary user.",
       "preferOver": ["shelling out to the aws CLI ad hoc", "describing an architecture from memory"],
       "doNotUseWhen": "The run is not doing solutioning, release management, observability or AWS-specific research. Do not reach for a specialised AWS Labs server until a concrete run needs that capability.",
       "gateway": { "docker": "observability" },

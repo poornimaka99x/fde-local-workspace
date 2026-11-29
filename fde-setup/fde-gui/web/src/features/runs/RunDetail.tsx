@@ -12,6 +12,7 @@ import { RoutingMatrix } from './RoutingMatrix'
 import { FileBrowser } from '../../components/FileBrowser'
 import { ErrorState, Loading, Warnings } from '../../components/States'
 import { Tabs } from '../../components/Tabs'
+import { AwsAccountPicker } from '../aws/AwsAccounts'
 
 const TAB_IDS = ['overview', 'session', 'routing', 'inputs', 'artifacts', 'events', 'approvals'] as const
 type TabId = (typeof TAB_IDS)[number]
@@ -87,6 +88,7 @@ export function RunDetail({ runId }: { runId: string }): JSX.Element {
 
       {deleteError ? <ErrorState error={deleteError} /> : null}
       <Warnings warnings={run.warnings} />
+      <AwsAccountPicker run={run.runId} />
 
       {run.designPanel?.panelId ? (
         <div className="card">

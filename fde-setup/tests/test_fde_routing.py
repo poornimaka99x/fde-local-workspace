@@ -2894,5 +2894,136 @@ class TestPanelPinnedChoices(RoutingTest):
         self.assertIn("high", offered[pinned["model"]])
 
 
+
+# -- domain specialists: AWS work goes to the aws-cloud-engineer method -------
+
+AWS_REQUEST = (
+    "ACME-311 Design and deploy the orders service on AWS: ECS Fargate behind "
+    "CloudFront, with DynamoDB, all defined in CDK. It must keep the existing API.")
+AWS_CAPABILITIES = ["agent:fde:aws-cloud-engineer", "mcp:fde:aws", "plugin:user:aws-core"]
+
+
+def aws_policy():
+    policy = json.loads(json.dumps(FAKE_POLICY))
+    policy["domainSpecialists"] = {"aws": {
+        "method": "aws-cloud-engineer",
+        "stages": ["solutioning", "implementation", "deployment"],
+        "capabilities": list(AWS_CAPABILITIES)}}
+    return policy
+
+
+class TestDomainDetection(unittest.TestCase):
+    def test_aws_terms_are_detected_with_evidence(self):
+        raw = FDE.assess_routing({"requirement": AWS_REQUEST, "stages": ["solutioning"]})
+        self.assertEqual([entry["domain"] for entry in raw["domains"]], ["aws"])
+        self.assertIn("request mentions aws", raw["domains"][0]["evidence"])
+
+    def test_ambiguous_terms_alone_are_not_aws(self):
+        for text in ("Use a python lambda to sort the rows in the VPC report.",
+                     "Add an API gateway route to the Azure function app."):
+            raw = FDE.assess_routing({"requirement": text, "stages": ["solutioning"]})
+            self.assertEqual(raw["domains"], [], text)
+
+    def test_the_assessment_carries_domains(self):
+        policy = FDE.validate_routing_policy(aws_policy())
+        assessment = FDE.assess_run_request(policy, {"requirement": AWS_REQUEST,
+                                                     "stages": ["solutioning"]})
+        self.assertEqual(assessment["domains"][0]["domain"], "aws")
+
+
+class TestDomainSpecialistPolicy(unittest.TestCase):
+    def test_a_policy_without_domain_specialists_still_loads(self):
+        policy = FDE.validate_routing_policy(json.loads(json.dumps(FAKE_POLICY)))
+        self.assertNotIn("domainSpecialists", policy)
+
+    def test_shipped_policy_routes_aws_to_the_aws_specialist(self):
+        policy = FDE.validate_routing_policy(
+            json.loads((SRC_SHARED / "config" / "routing-policy.json").read_text()))
+        self.assertEqual(policy["domainSpecialists"]["aws"]["method"], "aws-cloud-engineer")
+
+    def test_unknown_domain_bad_stage_and_bad_capability_are_refused(self):
+        for mutate, needle in (
+                (lambda p: p["domainSpecialists"].update(gcp={"method": "x",
+                                                              "stages": ["solutioning"]}),
+                 "gcp"),
+                (lambda p: p["domainSpecialists"]["aws"].update(stages=["launch"]), "stages"),
+                (lambda p: p["domainSpecialists"]["aws"].update(capabilities=["not an id"]),
+                 "capabilities"),
+                (lambda p: p["domainSpecialists"]["aws"].update(method=""), "method")):
+            broken = aws_policy()
+            mutate(broken)
+            with self.assertRaises(FDE.RoutingError) as caught:
+                FDE.validate_routing_policy(broken)
+            self.assertIn(needle, caught.exception.message)
+
+    def test_the_specialist_is_declared_and_enabled_where_it_works(self):
+        agents = REPO / "fde-toolkit" / "plugins" / "fde-core" / "agents"
+        self.assertTrue((agents / "aws-cloud-engineer.md").is_file())
+        permissions = json.loads((agents / "permissions.json").read_text())
+        self.assertEqual(permissions["agents"]["aws-cloud-engineer"]["mode"], "inherit")
+        workflow = json.loads((SRC_SHARED / "config" / "workflows" /
+                               "forward-deployed-engineer.json").read_text())
+        by_controller_stage = {}
+        for stage in workflow["stages"]:
+            for controller_stage in stage["controllerStages"]:
+                by_controller_stage[controller_stage] = stage
+        for stage in ("solutioning", "implementation", "deployment"):
+            bundle = by_controller_stage[stage]
+            self.assertIn("agent:fde:aws-cloud-engineer", bundle["primary"]["enable"], stage)
+            self.assertIn("mcp:fde:aws", bundle["optional"], stage)
+            self.assertEqual(bundle["mcpScopes"]["mcp:fde:aws"], ["read", "search"], stage)
+
+
+class TestDomainSpecialistRouting(RoutingTest):
+    def setUp(self):
+        super().setUp()
+        self.install_policy(aws_policy())
+
+    def overrides(self, run_id):
+        return FDE.fde_capabilities.load_run_overrides(self.sb.shared / "runs" / run_id)
+
+    def test_aws_solutioning_uses_the_aws_method_and_review_does_not(self):
+        run_id = self.routed_run(AWS_REQUEST, roles={"solutioning": "claude_msc",
+                                                     "review": "claude_alt"})
+        tasks = {task["stage"]: task for task in self.routing_doc(run_id)["tasks"]}
+        self.assertEqual(tasks["solutioning"]["specialist"], "aws-cloud-engineer")
+        self.assertIn("AWS", tasks["solutioning"]["specialistReason"])
+        self.assertEqual(tasks["solutioning"]["requiredRole"], "solutioning")
+        self.assertEqual(tasks["solutioning"]["accountId"], "claude_msc")
+        self.assertNotEqual(tasks["review"]["specialist"], "aws-cloud-engineer")
+
+    def test_capabilities_are_enabled_only_at_approval_and_for_this_run(self):
+        run_id = self.routed_run(AWS_REQUEST, roles={"solutioning": "claude_msc",
+                                                     "review": "claude_alt"})
+        self.assertEqual(self.overrides(run_id), {})
+        self.approve(run_id)
+        overrides = self.overrides(run_id)
+        for cid in AWS_CAPABILITIES:
+            self.assertEqual(overrides.get(cid), "enabled", cid)
+        records = [json.loads(line) for line in
+                   (self.sb.shared / "runs" / run_id / "routing-events.jsonl")
+                   .read_text().splitlines() if line]
+        enabled = next(r for r in records
+                       if r["event"] == "routing.domain_capabilities_enabled")
+        self.assertEqual(enabled["capabilities"], AWS_CAPABILITIES)
+
+    def test_an_operator_run_choice_is_not_overwritten(self):
+        run_id = self.routed_run(AWS_REQUEST, roles={"solutioning": "claude_msc",
+                                                     "review": "claude_alt"})
+        FDE.fde_capabilities.set_run_override(self.sb.shared / "runs" / run_id,
+                                              "mcp:fde:aws", "disabled")
+        self.approve(run_id)
+        overrides = self.overrides(run_id)
+        self.assertEqual(overrides["mcp:fde:aws"], "disabled")
+        self.assertEqual(overrides["plugin:user:aws-core"], "enabled")
+
+    def test_non_aws_work_is_untouched(self):
+        run_id = self.routed_run(STANDARD_REQUEST, roles={"solutioning": "claude_msc",
+                                                          "review": "claude_alt"})
+        tasks = self.routing_doc(run_id)["tasks"]
+        self.assertNotIn("aws-cloud-engineer", [task["specialist"] for task in tasks])
+        self.approve(run_id)
+        self.assertEqual(self.overrides(run_id), {})
+
 if __name__ == "__main__":
     unittest.main()

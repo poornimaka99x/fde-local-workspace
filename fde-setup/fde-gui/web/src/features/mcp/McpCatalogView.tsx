@@ -7,6 +7,7 @@ import {
   type McpDetailResponse, type McpField, type McpGatewayResponse,
   type McpListResponse, type McpServer,
 } from './types'
+import { AwsAccountsPanel } from '../aws/AwsAccounts'
 
 function visibleFields(server: McpServer, values: Record<string, string>): McpField[] {
   return server.requiredFields.filter((field) =>
@@ -215,6 +216,8 @@ export function McpCatalogView(): JSX.Element {
         ? <> These would run through the gateway instead of directly: {Object.keys(gateway.data.routedThroughGateway).sort().join(', ')}.</>
         : null}
     </div> : null}
+
+    {shown.some((server) => server.name === 'aws') ? <AwsAccountsPanel /> : null}
 
     {shown.length === 0
       ? <EmptyState title="No MCP servers in this profile">Choose another profile, or add an entry to the catalogue.</EmptyState>

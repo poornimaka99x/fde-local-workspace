@@ -68,6 +68,8 @@ try:
     import fde_capabilities  # noqa: E402
     import fde_capability_commands  # noqa: E402
     import fde_plugin_import  # noqa: E402
+    # Named AWS accounts the `aws` MCP server can be pointed at per project/run.
+    import fde_aws_accounts  # noqa: E402
     import fde_models  # noqa: E402
     # The optional feature-specs artifact profile: templates and traceability
     # checks, shared by the run commands and repository-only validation.
@@ -3964,6 +3966,201 @@ def cmd_project_update(args):
         return emit_json({"schemaVersion": SCHEMA_VERSION, "project": doc})
     print(f"project  {doc['projectId']}")
     print(f"updated  {', '.join(sorted(changed))}")
+    return 0
+
+
+# ------------------------------------------------------------- AWS accounts --
+# A named account is an AWS CLI profile plus what FDE should expect behind it.
+# Credentials stay with the AWS CLI; see claude-shared/lib/fde_aws_accounts.py.
+
+def aws_command(fn):
+    def wrapper(args):
+        try:
+            return fn(args)
+        except fde_aws_accounts.AwsAccountError as exc:
+            hint = f"\n       {exc.hint}" if exc.hint else ""
+            code = 4 if exc.code in ("unknown-account",) else 2
+            die(f"{exc.message}{hint}", code)
+    wrapper.__name__ = fn.__name__
+    return wrapper
+
+
+def _aws_entry_from_args(args, base=None):
+    entry = dict(base or {})
+    for attr, key in (("auth_type", "authType"), ("profile", "awsProfile"),
+                      ("region", "operationRegion"), ("endpoint_region", "endpointRegion"),
+                      ("account_id", "expectedAccountId"), ("role", "expectedRoleName"),
+                      ("label", "label")):
+        value = getattr(args, attr, None)
+        if value is not None:
+            entry[key] = value.strip()
+    return entry
+
+
+@aws_command
+def cmd_aws_accounts(args):
+    accounts = fde_aws_accounts.describe()
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION, "accounts": accounts,
+                          "authTypes": list(fde_aws_accounts.AUTH_TYPES)})
+    if not accounts:
+        print("no AWS accounts registered — add one: fde aws account add <name> "
+              "--type sso|iam-user --profile <aws-profile> --region <region>")
+        return 0
+    for item in accounts:
+        verified = (item.get("lastVerification") or {})
+        status = ("profile missing" if item["profileProblem"] else
+                  "verified" if verified.get("ok") else
+                  "not verified" if not verified else "verification failed")
+        print(f"{item['name']:<28} {item['authType']:<9} {item['awsProfile']:<24} "
+              f"{item['operationRegion']:<14} {item['expectedAccountId'] or '-':<13} {status}")
+    return 0
+
+
+@aws_command
+def cmd_aws_profiles(args):
+    profiles = fde_aws_accounts.local_profiles()
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION,
+                          "profiles": [{"name": name, **info}
+                                       for name, info in sorted(profiles.items())]})
+    for name, info in sorted(profiles.items()):
+        print(f"{name:<32} {info['kind']}")
+    return 0
+
+
+@aws_command
+def cmd_aws_account_add(args):
+    entry = fde_aws_accounts.add(args.name, _aws_entry_from_args(args))
+    problem = fde_aws_accounts.profile_problem(entry)
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION,
+                          "account": {"name": args.name, **entry, "profileProblem": problem}})
+    print(f"aws account  {args.name}  ->  profile {entry['awsProfile']} ({entry['authType']})")
+    if problem:
+        print(f"warning      {problem}", file=sys.stderr)
+    print(f"next         fde aws verify {args.name}")
+    return 0
+
+
+@aws_command
+def cmd_aws_account_update(args):
+    current = fde_aws_accounts.get(args.name)
+    entry = fde_aws_accounts.add(args.name, _aws_entry_from_args(args, current), replace=True)
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION,
+                          "account": {"name": args.name, **entry,
+                                      "profileProblem": fde_aws_accounts.profile_problem(entry)}})
+    print(f"aws account  {args.name}  updated")
+    return 0
+
+
+def _aws_account_users(name):
+    """Projects and not-yet-finished runs that select this account."""
+    users = []
+    projects, _warnings = list_projects()
+    users += [f"project {p['projectId']}" for p in projects if p.get("awsAccount") == name]
+    entries, _warnings = runs_index()
+    users += [f"run {m.get('runId')}" for _d, m in entries
+              if m.get("awsAccount") == name and m.get("state") not in ("complete", "failed")]
+    return users
+
+
+@aws_command
+def cmd_aws_account_remove(args):
+    users = _aws_account_users(args.name)
+    if users and not args.force:
+        die(f"'{args.name}' is selected by {', '.join(users[:5])}"
+            f"{' and more' if len(users) > 5 else ''}; choose another account there first, "
+            f"or pass --force", 2)
+    fde_aws_accounts.remove(args.name)
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION, "removed": args.name})
+    print(f"aws account  {args.name}  removed (the AWS CLI profile itself is untouched)")
+    return 0
+
+
+@aws_command
+def cmd_aws_verify(args):
+    result = fde_aws_accounts.verify(args.name)
+    if getattr(args, "json", False):
+        # JSON callers read `ok`; a failed check is an answer, not a crash.
+        return emit_json({"schemaVersion": SCHEMA_VERSION, "name": args.name, **result})
+    if result["ok"]:
+        print(f"verified     {args.name}: account {result['account']} as {result['role'] or result['arn']}")
+        return 0
+    for problem in result["problems"]:
+        print(f"problem      {problem}", file=sys.stderr)
+    if result["hint"]:
+        print(f"try          {result['hint']}", file=sys.stderr)
+    return 3
+
+
+@aws_command
+def cmd_aws_use(args):
+    """Select the account a project's runs, or one run, give the aws server."""
+    clearing = args.account in ("none", "default")
+    if not clearing:
+        fde_aws_accounts.get(args.account)
+    value = None if clearing else args.account
+    if args.project:
+        doc = load_project(args.project)
+        previous = doc.get("awsAccount")
+        if value is None:
+            doc.pop("awsAccount", None)
+        else:
+            doc["awsAccount"] = value
+        doc["schemaVersion"] = SCHEMA_VERSION
+        doc["updatedAt"] = iso()
+        write_json(project_dir(doc["projectId"]) / "project.json", doc)
+        project_event(doc["projectId"], "aws.account.selected", account=value,
+                      previous=previous)
+        target = {"project": doc["projectId"]}
+    else:
+        run = Run(args.run)
+        manifest = run.manifest()
+        previous = manifest.get("awsAccount")
+        if value is None:
+            manifest.pop("awsAccount", None)
+        else:
+            manifest["awsAccount"] = value
+        run.save_manifest(manifest)
+        run.event("aws.account.selected", account=value, previous=previous)
+        target = {"run": run.id}
+        # Already wired up: regenerate the run's connector config so the change
+        # is real, rather than recorded and ignored until the next approval.
+        if (run.dir / "mcp" / "effective.json").is_file():
+            _sync_run_mcp(run)
+    effective = _aws_effective_for(target)
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION, **target, "selected": value,
+                          "effective": effective})
+    where = next(iter(target.items()))
+    print(f"{where[0]:<8} {where[1]}")
+    print(f"aws      {value or 'inherit'}  (effective: {effective['account'] or 'global aws settings'}"
+          f", from {effective['source']})")
+    return 0
+
+
+def _aws_effective_for(target):
+    project_doc = run_manifest = None
+    if "run" in target:
+        run_manifest = Run(target["run"]).manifest()
+        if run_manifest.get("projectId"):
+            project_doc = load_project(run_manifest["projectId"])
+    else:
+        project_doc = load_project(target["project"])
+    name, source = fde_aws_accounts.selection_for(run_manifest, project_doc)
+    return {"account": name, "source": source}
+
+
+@aws_command
+def cmd_aws_show(args):
+    target = {"run": args.run} if args.run else {"project": args.project}
+    effective = _aws_effective_for(target)
+    if getattr(args, "json", False):
+        return emit_json({"schemaVersion": SCHEMA_VERSION, **target, "effective": effective})
+    print(f"aws      {effective['account'] or 'global aws settings'}  (from {effective['source']})")
     return 0
 
 
@@ -7872,6 +8069,33 @@ def cmd_learn(args):
     return 0
 
 
+def _aws_brief_line(run):
+    """The AWS account this run's aws server is bound to, for the agents.
+
+    Names and expectations only; the agent still confirms the caller identity
+    through the server before relying on it."""
+    manifest = run.manifest()
+    project = None
+    if manifest.get("projectId") and valid_project_id(manifest["projectId"]):
+        path = project_dir(manifest["projectId"]) / "project.json"
+        project = read_json(path) if path.is_file() else None
+    name, source = fde_aws_accounts.selection_for(manifest, project)
+    if not name:
+        return None
+    try:
+        entry = fde_aws_accounts.get(name)
+    except fde_aws_accounts.AwsAccountError:
+        return (f"AWS account: '{name}' ({source}) is no longer registered — the aws server "
+                f"is withheld from this run; fde aws use <account> --run {run.id}")
+    expect = ", ".join(x for x in (
+        f"account {entry['expectedAccountId']}" if entry.get("expectedAccountId") else "",
+        f"role {entry['expectedRoleName']}" if entry.get("expectedRoleName") else "") if x)
+    return (f"AWS account: {name} ({source}) — profile {entry['awsProfile']}, "
+            f"region {entry['operationRegion']}"
+            + (f"; expect {expect}" if expect else "")
+            + ". Confirm the caller identity before relying on it.")
+
+
 def cmd_brief(args):
     """Bounded session-start context for a run-scoped shell."""
     run = Run(args.run_id)
@@ -7890,6 +8114,9 @@ def cmd_brief(args):
         rows = [f"{f['featureId']} ({f['latestHandoff']['stage'] if f['latestHandoff'] else 'no handoff'})"
                 for f in features["features"]]
         print(f"Feature docs: {', '.join(rows) or 'none yet'} — fde features validate {run.id} --feature <id>")
+    aws_line = _aws_brief_line(run)
+    if aws_line:
+        print(aws_line)
     print(f"Next: {next_action(run)}")
     return 0
 
@@ -8645,6 +8872,7 @@ ROUTING_EVENT_KINDS = (
     "routing.escalated",
     "routing.budget_exhausted",
     "routing.retry_refreshed",
+    "routing.domain_capabilities_enabled",
 )
 
 
@@ -8915,6 +9143,28 @@ def validate_routing_policy(raw):
     if not isinstance(reviewers, dict) or not isinstance(reviewers.get("default"), str):
         _policy_fail("independentReviewMethods needs at least a 'default' method")
 
+    # Optional: a policy written before domain specialists existed still loads.
+    known_domains = {name for name, _pattern in ROUTING_DOMAIN_PATTERNS}
+    domain_specialists = raw.get("domainSpecialists", {})
+    if not isinstance(domain_specialists, dict):
+        _policy_fail("domainSpecialists must map a domain to its specialist")
+    for domain, entry in domain_specialists.items():
+        if domain not in known_domains:
+            _policy_fail(f"domainSpecialists names '{domain}', which is not a domain this "
+                         f"controller detects ({', '.join(sorted(known_domains))})")
+        if not isinstance(entry, dict) or not isinstance(entry.get("method"), str) \
+                or not entry["method"].strip():
+            _policy_fail(f"domainSpecialists.{domain} needs a method name")
+        entry_stages = entry.get("stages")
+        if not isinstance(entry_stages, list) or not entry_stages or \
+                any(stage not in STAGE_ROLES for stage in entry_stages):
+            _policy_fail(f"domainSpecialists.{domain}.stages must list known stages")
+        entry_caps = entry.get("capabilities", [])
+        if not isinstance(entry_caps, list) or any(
+                not isinstance(cid, str) or not fde_capabilities.valid_id(cid)
+                for cid in entry_caps):
+            _policy_fail(f"domainSpecialists.{domain}.capabilities must list capability ids")
+
     policy = dict(raw)
     policy["_effortRank"] = effort_rank
     return policy
@@ -9019,6 +9269,21 @@ ROUTING_RISK_PATTERNS = (
                     r"\banonymis\w*", r"\banonymiz\w*", r"\bpseudonym\w*")),
     ("irreversible", _rx(r"\birreversib\w*", r"\bcannot\s+be\s+undone\b",
                          r"\bone[- ]way\s+door\b", r"\bno\s+rollback\b")),
+)
+
+# Domains that have a dedicated specialist method (routing-policy.json
+# `domainSpecialists`). Same rules as the risk patterns: word-bounded, explainable,
+# and about the recorded request only. A term that is ambiguous on its own (a
+# Python `lambda`, a generic `vpc` or `api gateway`) is deliberately absent.
+ROUTING_DOMAIN_PATTERNS = (
+    ("aws", _rx(r"\baws\b", r"\bamazon\s+web\s+services\b", r"\bcdk\b",
+                r"\bcloudformation\b", r"\bsam\s+templates?\b", r"\baws\s+lambda\b",
+                r"\bec2\b", r"\becs\b", r"\beks\b", r"\bfargate\b", r"\bs3\b",
+                r"\bdynamodb\b", r"\brds\b", r"\baurora\b", r"\bsqs\b", r"\bsns\b",
+                r"\beventbridge\b", r"\bstep\s+functions\b", r"\bcloudfront\b",
+                r"\broute\s?53\b", r"\bcloudwatch\b", r"\bkinesis\b", r"\bbedrock\b",
+                r"\bagentcore\b", r"\bsagemaker\b", r"\bcodepipeline\b",
+                r"\bcodebuild\b")),
 )
 
 ROUTING_VAGUE_RE = _rx(r"\bsomehow\b", r"\bfigure\s+(?:it\s+)?out\b", r"\bnot\s+sure\b",
@@ -9222,6 +9487,12 @@ def assess_routing(request):
             risk_flags.append({"flag": flag, "evidence": _evidence(
                 "request mentions " + ", ".join(terms))})
     flagged = {entry["flag"] for entry in risk_flags}
+    domains = []
+    for domain, pattern in ROUTING_DOMAIN_PATTERNS:
+        terms = _matched_terms(pattern, text)
+        if terms:
+            domains.append({"domain": domain, "evidence": _evidence(
+                "request mentions " + ", ".join(terms))})
     for stage, flag in (("deployment", "deployment"), ("publication", "publication"),
                         ("implementation", "codeChange")):
         if stage in stages and flag not in flagged:
@@ -9267,6 +9538,7 @@ def assess_routing(request):
         "maxScore": max_score,
         "dimensions": dimensions,
         "riskFlags": risk_flags,
+        "domains": domains,
         "shape": shape,
         "stages": stages,
         "signals": {
@@ -9364,6 +9636,9 @@ def band_and_confidence(policy, raw):
              "evidence": entry["evidence"]}
             for entry in raw["riskFlags"]
         ],
+        # Domains with a dedicated specialist method. Informational until
+        # plan_routing_tasks applies policy["domainSpecialists"] to them.
+        "domains": list(raw.get("domains") or []),
         # The floor every task in this run must clear, whatever stage it is in.
         "qualityFloor": quality_floor,
         "riskFloor": risk_floor,
@@ -9799,6 +10074,31 @@ def _assignee_for(assignments, role):
     return [x for x in (value if isinstance(value, list) else [value]) if x and x != "none"]
 
 
+def _domain_specialist_for(policy, assessment, stage):
+    """(method, domain, evidence) when a detected domain owns this stage, else None.
+
+    The first domain in the policy's order wins, so two matching domains never
+    produce two methods for one task."""
+    detected = {entry["domain"]: entry.get("evidence", "")
+                for entry in (assessment.get("domains") or [])}
+    for domain, entry in (policy.get("domainSpecialists") or {}).items():
+        if domain in detected and stage in entry.get("stages", ()):
+            return entry["method"], domain, detected[domain]
+    return None
+
+
+def routing_domain_capabilities(policy, doc):
+    """Capability ids an approved route turns on for its run, in policy order."""
+    detected = {entry["domain"] for entry in
+                ((doc or {}).get("assessment") or {}).get("domains") or []}
+    planned = {task.get("stage") for task in (doc or {}).get("tasks") or []}
+    capabilities = []
+    for domain, entry in (policy.get("domainSpecialists") or {}).items():
+        if domain in detected and planned & set(entry.get("stages", ())):
+            capabilities.extend(entry.get("capabilities", []))
+    return list(dict.fromkeys(capabilities))
+
+
 def plan_routing_tasks(policy, agents, *, stages, assignments, orchestrator, assessment,
                        strategy):
     """The smallest execution matrix that does the approved plan.
@@ -9856,6 +10156,13 @@ def plan_routing_tasks(policy, agents, *, stages, assignments, orchestrator, ass
             else:
                 method_reason = (f"a focused '{method}' method, run by a separate account, so "
                                  f"its output is independent of the orchestrator's")
+            domain_method = _domain_specialist_for(policy, assessment, stage)
+            if domain_method:
+                method, domain, evidence = domain_method
+                method_reason = (f"the request is {domain.upper()} work ({evidence}), so this "
+                                 f"stage uses the '{method}' method; "
+                                 f"{'the orchestrator' if same_as_orchestrator else 'a separate account'}"
+                                 f" runs it under the '{role}' role")
             decision = select_model(
                 policy, agents, agent_id=account, band=stage_band, floor=stage_floor,
                 strategy=strategy, limits=limits,
@@ -11433,6 +11740,36 @@ def commit_routing_reapproval(run: Run, displayed, agents=None, *, reason=""):
     return recomputed
 
 
+def enable_routed_domain_capabilities(run: Run, doc):
+    """Turn on what an approved domain specialist needs, for this run only.
+
+    Called at approval, never at proposal: a proposal authorises nothing. It
+    writes the same run-scoped override an operator would, so `fde config set
+    <id> disabled --scope run:<id>` undoes it, and an explicit run-level choice
+    the operator already made is left exactly as it is. Security policy still
+    outranks the run layer, so a forbidden capability stays off."""
+    try:
+        policy = load_routing_policy()
+    except RoutingError:
+        return []
+    wanted = routing_domain_capabilities(policy, doc)
+    if not wanted:
+        return []
+    existing = fde_capabilities.load_run_overrides(run.dir)
+    enabled = []
+    for cid in wanted:
+        if cid in existing:
+            continue
+        fde_capabilities.set_run_override(run.dir, cid, fde_capabilities.ENABLED)
+        enabled.append(cid)
+    if enabled:
+        routing_event(run, "routing.domain_capabilities_enabled",
+                      domains=[entry["domain"] for entry in
+                               (doc.get("assessment") or {}).get("domains") or []],
+                      capabilities=enabled)
+    return enabled
+
+
 def confirm_routing_freeze(run: Run, plan_stages, assignments):
     """Record the approval on the routing document itself."""
     doc = load_routing(run)
@@ -11445,6 +11782,7 @@ def confirm_routing_freeze(run: Run, plan_stages, assignments):
     doc["approvedBy"] = _routing_operator()
     save_routing(run, doc)
     sync_routed_session_config(run, doc)
+    enable_routed_domain_capabilities(run, doc)
     routing_event(run, "routing.approved", mode=doc.get("mode"),
                   strategy=doc.get("strategy"),
                   band=(doc.get("assessment") or {}).get("band"),
@@ -16018,6 +16356,55 @@ def main(argv=None):
                    help="artifact profile future runs inherit; existing runs keep theirs")
     u.add_argument("--json", action="store_true")
     u.set_defaults(fn=cmd_project_update)
+
+    s = sub.add_parser("aws", help="named AWS accounts, and which one a project or run uses")
+    asub = s.add_subparsers(dest="aws_cmd", required=True)
+    a = asub.add_parser("accounts", help="list registered AWS accounts")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_accounts)
+    a = asub.add_parser("profiles", help="AWS CLI profiles on this machine (names and kind only)")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_profiles)
+    acct = asub.add_parser("account", help="add, update or remove a named account")
+    acsub = acct.add_subparsers(dest="aws_account_cmd", required=True)
+    for verb, fn, required in (("add", cmd_aws_account_add, True),
+                               ("update", cmd_aws_account_update, False)):
+        a = acsub.add_parser(verb, help=f"{verb} a named AWS account")
+        a.add_argument("name")
+        a.add_argument("--type", dest="auth_type", choices=fde_aws_accounts.AUTH_TYPES,
+                       required=required)
+        a.add_argument("--profile", required=required, help="the AWS CLI profile name")
+        a.add_argument("--region", required=required, help="default operation region")
+        a.add_argument("--endpoint-region", dest="endpoint_region",
+                       help="managed AWS MCP endpoint region (default us-east-1)")
+        a.add_argument("--account-id", dest="account_id",
+                       help="expected 12-digit account id; verification fails if different")
+        a.add_argument("--role", help="expected role / permission set / IAM user name")
+        a.add_argument("--label")
+        a.add_argument("--json", action="store_true")
+        a.set_defaults(fn=fn)
+    a = acsub.add_parser("remove", help="forget a named account (the AWS profile is untouched)")
+    a.add_argument("name")
+    a.add_argument("--force", action="store_true")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_account_remove)
+    a = asub.add_parser("verify", help="check who the account's profile really is")
+    a.add_argument("name")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_verify)
+    a = asub.add_parser("use", help="select the account for a project's runs or for one run")
+    a.add_argument("account", help="an account name, or 'none' to inherit")
+    target = a.add_mutually_exclusive_group(required=True)
+    target.add_argument("--project")
+    target.add_argument("--run")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_use)
+    a = asub.add_parser("show", help="which account a project or run resolves to")
+    target = a.add_mutually_exclusive_group(required=True)
+    target.add_argument("--project")
+    target.add_argument("--run")
+    a.add_argument("--json", action="store_true")
+    a.set_defaults(fn=cmd_aws_show)
 
     s = sub.add_parser("features",
                        help="feature documents for runs using the feature-specs artifact profile")

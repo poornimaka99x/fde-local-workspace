@@ -6,6 +6,7 @@ import type { ProjectDetailResponse } from '../../lib/types'
 import { ErrorState, Loading, Warnings } from '../../components/States'
 import { ApiError, apiSend } from '../../lib/api'
 import { announceChange } from '../../lib/changes'
+import { AwsAccountPicker } from '../aws/AwsAccounts'
 
 export function ProjectDetail({ projectId }: { projectId: string }): JSX.Element {
   const detail = useApi<ProjectDetailResponse>(`/api/projects/${encodeURIComponent(projectId)}`, 30000)
@@ -79,6 +80,11 @@ export function ProjectDetail({ projectId }: { projectId: string }): JSX.Element
         <p className="muted" style={{ marginBottom: 0 }}>
           Created {formatTime(project.createdAt)} · updated {formatTime(project.updatedAt)}
         </p>
+      </div>
+
+      <div className="card">
+        <h2 style={{ marginTop: 0 }}>AWS</h2>
+        <AwsAccountPicker project={project.projectId} />
       </div>
 
       <h2>Runs ({runs.length})</h2>

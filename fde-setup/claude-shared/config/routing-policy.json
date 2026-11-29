@@ -3,7 +3,7 @@
   "_costUnits": "costWeight and effortCostMultiplier are RELATIVE weights, not money. There are no provider prices in this file and none may be added as bare numbers: if monetary pricing is ever configured it must carry a source, a currency and an effectiveAt date, and estimates stay labelled estimates until it does.",
   "_specialistCaps": "maxSpecialistsPerStage is the fan-out allowed on ONE stage: one method for standard work, two complementary ones for complex work, three (including an independent reviewer) for critical work. maxSpecialists bounds the whole run so a wide plan cannot accumulate an unbounded agent count.",
   "schemaVersion": 1,
-  "policyRevision": "2026-09-29.1",
+  "policyRevision": "2026-11-29.1",
   "strategies": [
     "balanced",
     "quality_first",
@@ -525,5 +525,13 @@
     "dataMigration": "reliability-reviewer",
     "production": "reliability-reviewer",
     "deployment": "reliability-reviewer"
+  },
+  "_domainSpecialists": "domain -> the specialist method that replaces a stage's usual method when the recorded request names that domain. Detection is the controller's word-bounded pattern list and is explained in the assessment's `domains`. A match changes only WHICH method the role holder runs; it never changes the account, the quality floor or the budget. `capabilities` are enabled as run-scoped overrides when the route is approved, never at proposal time, and an operator can switch any of them off for the run afterwards. MCP mutation is untouched: the server's own read-only mode and approval gates still apply.",
+  "domainSpecialists": {
+    "aws": {
+      "method": "aws-cloud-engineer",
+      "stages": ["solutioning", "implementation", "deployment"],
+      "capabilities": ["agent:fde:aws-cloud-engineer", "mcp:fde:aws", "plugin:user:aws-core"]
+    }
   }
 }

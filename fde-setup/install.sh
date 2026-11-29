@@ -195,6 +195,7 @@ PRESERVE=(
   ".backups/*"
   "shared/clients/*"            # client engagement context
   "config/mcp-user-config.json" # your per-server MCP settings
+  "config/aws-accounts.json"    # your named AWS accounts (profile names only, no keys)
   # Your capability decisions. An explicit switch-off has to survive an upgrade:
   # a new FDE version may add a default, it may not quietly undo one of yours.
   "config/capability-config.json"

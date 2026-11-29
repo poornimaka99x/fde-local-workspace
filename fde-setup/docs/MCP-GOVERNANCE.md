@@ -320,6 +320,37 @@ chain; no AWS credential is copied into FDE metadata. Anything that creates,
 changes, deletes, deploys or costs money needs
 `fde approve-publish <run-id> deployment`.
 
+#### Several AWS accounts
+
+Register each account once — in the console (Settings → MCP servers → AWS
+accounts) or with the CLI — then choose one per project and, where needed,
+override it per run:
+```bash
+aws configure sso --profile acme-prod-ro          # SSO account
+aws configure --profile acme-dev-keys             # IAM-user account (keys stay in ~/.aws/credentials)
+fde aws account add acme-prod --type sso --profile acme-prod-ro \
+  --region eu-west-1 --account-id 111122223333 --role ReadOnly
+fde aws account add acme-dev --type iam-user --profile acme-dev-keys --region eu-west-1
+fde aws verify acme-prod                          # STS: right account and role?
+fde aws use acme-prod --project <project-id>      # default for the project's runs
+fde aws use acme-dev --run <run-id>               # this run only; 'none' inherits
+```
+FDE stores profile names and expectations only (`config/aws-accounts.json`,
+operator-owned), never keys or SSO tokens. `mcp-sync --run` renders the chosen
+account into that run's own aws config; the global settings and other runs are
+untouched. A run whose selected account was removed gets no aws server rather
+than the global fallback. Changing a run's account after approval regenerates
+its connector config. The aws server itself must still be enabled and verified
+once (any account) for its tool list to be known.
+
+On automatically routed runs whose request names AWS, the solutioning,
+implementation and deployment stages use the `aws-cloud-engineer` specialist,
+and approval enables this server, that agent and the imported `aws-core` skills
+for that run only (see the domain specialists section of
+FDE-INTELLIGENT-ROUTING-INSTRUCTIONS.md). The server is also targeted at the
+implementation role, read and search only, so infrastructure code can be
+checked against the real estate.
+
 ### Azure — needs the Azure CLI
 ```bash
 brew install azure-cli && az login
